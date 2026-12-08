@@ -29,6 +29,20 @@ The original code is kept at the [`v2016`](https://github.com/h22roscoe/Cap-pow/
 - `assets/sprites`: where each sprite sits in its image.
 - `assets/levels`: the levels, made in [Tiled](https://www.mapeditor.org). The castle is the one we played. The mountain was never finished.
 
+## Running it
+
+With [Nix](https://nixos.org):
+
+```sh
+nix develop path:.   # Bun
+bun install
+bun run dev          # http://localhost:8080
+bun test
+bun run check        # types, lint and formatting
+```
+
+Without Nix, install [Bun](https://bun.sh) 1.4.
+
 ## Credits
 
 Made by Harry Roscoe, Billy Springsteen, Kiran ([kp1314](https://github.com/kp1314)) and Sahil Parekh.
