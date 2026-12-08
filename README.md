@@ -1,8 +1,36 @@
+<img src="assets/images/logo.png" alt="Cap-pow!" width="300" />
+
 # Cap-pow
-This is a game we are making for our WebApps project.
 
-Any image assets (PNGs - including all sprites and tiles, etc.) go in the images folder.
+A multiplayer capture-the-flag platformer for up to four players. Stand on the flag on your own to score a point a second. Every so often a power-up appears, and grabbing one slows, speeds up, freezes or changes the gravity of everyone else. The first player to the room's target score wins.
 
-Any audio (OGG or MP3) goes in the audio folder.
+We made it in 2016 for the WebApps course at Imperial College London. It's being rewritten now with the same gameplay and art on a much smaller stack: TypeScript on [Bun](https://bun.sh), drawn on a plain canvas, with no accounts or database. Nothing runs yet.
 
-Any other assets (such as JSONs for players, powerups, the flag, the levels, etc.) go in the data folder.
+The original code is kept at the [`v2016`](https://github.com/h22roscoe/Cap-pow/tree/v2016) tag.
+
+## How to play
+
+- Move with the arrow keys and jump with <kbd>↑</kbd>. Press <kbd>↓</kbd> at a door to go through to the door it's linked to.
+- You score while you're the only player at the flag. The flag moves every 15 seconds.
+- Lava costs you points, and you respawn after 3 seconds.
+
+| Power-up | What it does to everyone else | For |
+|---|---|---|
+| Slow | half speed | 10s |
+| Fast | four times the speed | 5s |
+| Heavy | double gravity | 10s |
+| Light | a third of the gravity | 5s |
+| Freeze | can't move | 5s |
+| Flag move | moves the flag | |
+
+## What's here
+
+- `assets/images`: the tiles, player and power-up sprites, the flag, the level backgrounds and the logo.
+- `assets/sprites`: where each sprite sits in its image.
+- `assets/levels`: the levels, made in [Tiled](https://www.mapeditor.org). The castle is the one we played. The mountain was never finished.
+
+## Credits
+
+Made by Harry Roscoe, Billy Springsteen, Kiran ([kp1314](https://github.com/kp1314)) and Sahil Parekh.
+
+The tiles and characters are from [Kenney](https://kenney.nl)'s pixel platformer art, which is CC0, with some changes so they'd work in the game.

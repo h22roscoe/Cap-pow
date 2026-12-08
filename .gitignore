@@ -1,6 +1,4 @@
-node_modules
-build
-package.json
--
-install-ubuntu.sh
-/src/game.js.orig
+node_modules/
+dist/
+result
+.DS_Store
