@@ -17,11 +17,15 @@ import {
   atFlag,
   COUNTDOWN,
   FLAG_MOVE_EVERY,
+  type HitKind,
   MAX_PLAYERS,
   MAX_POWERUPS,
   POWERUP_DELAY,
   POWERUP_DRAW,
   POWERUP_SIZE,
+  SHOVE,
+  STOMP,
+  shoveReaches,
 } from "../shared/rules.ts";
 
 export type Connection = { send(msg: ServerMessage): void };
@@ -31,10 +35,15 @@ type Player = PlayerInfo & {
   at: Point | null; // null until they first report where they are
   left: boolean;
   dead: boolean;
+  stunned: boolean; // as the player last reported
+  stunnedUntil: number; // game clock time of the last hit's stun wearing off
+  shoveAt: number; // game clock time of the last shove
 };
 
-// Positions come from the browsers, so allow some slack when checking a grab.
+// Positions come from the browsers and are a moment old, so allow some slack when checking a
+// grab, a stomp or a shove.
 const GRAB_SLACK = 12;
+const HIT_SLACK = 10;
 
 export class Room {
   private players = new Map<number, Player>();
@@ -51,6 +60,7 @@ export class Room {
   private scoreClock = 0;
   private flagMoveIn = 0;
   private powerupIn = 0;
+  private time = 0; // seconds of play, for stuns and cooldowns
   emptyFor = 0;
 
   constructor(
@@ -120,6 +130,9 @@ export class Room {
       at: null,
       left: false,
       dead: false,
+      stunned: false,
+      stunnedUntil: 0,
+      shoveAt: Number.NEGATIVE_INFINITY,
     };
     this.players.set(player.id, player);
     if (!this.players.has(this.host)) this.host = player.id;
@@ -157,9 +170,16 @@ export class Room {
         };
         player.left = Boolean(msg.left);
         player.dead = Boolean(msg.dead);
+        player.stunned = Boolean(msg.stunned);
         break;
       case "grab":
         this.grab(player, msg.id);
+        break;
+      case "stomp":
+        this.stomp(player, msg.target);
+        break;
+      case "shove":
+        this.shove(player);
         break;
     }
   }
@@ -167,7 +187,9 @@ export class Room {
   positions(): Position[] {
     const out: Position[] = [];
     for (const p of this.players.values()) {
-      if (p.at) out.push([p.id, Math.round(p.at.x), Math.round(p.at.y), p.left, p.dead]);
+      if (p.at) {
+        out.push([p.id, Math.round(p.at.x), Math.round(p.at.y), p.left, p.dead, p.stunned]);
+      }
     }
     return out;
   }
@@ -193,6 +215,7 @@ export class Room {
     }
     if (this.phase !== "playing") return;
 
+    this.time += dt;
     this.flagMoveIn -= dt;
     if (this.flagMoveIn <= 0) this.moveFlag();
 
@@ -226,10 +249,14 @@ export class Room {
     this.scoreClock = 0;
     this.flagMoveIn = FLAG_MOVE_EVERY;
     this.powerupIn = this.powerupDelay();
+    this.time = 0;
     for (const p of this.players.values()) {
       p.score = 0;
       p.at = null;
       p.dead = false;
+      p.stunned = false;
+      p.stunnedUntil = 0;
+      p.shoveAt = Number.NEGATIVE_INFINITY;
     }
   }
 
@@ -284,6 +311,43 @@ export class Room {
     }
     this.broadcastState();
     this.broadcast({ t: "effect", kind: powerup.kind, by: player.id }, player.id);
+  }
+
+  // Whether a player can hit others, or be hit: playing, alive and not reeling from a hit.
+  private canHit(p: Player): p is Player & { at: Point } {
+    return this.phase === "playing" && p.at !== null && !p.dead && this.time >= p.stunnedUntil;
+  }
+
+  private stomp(player: Player, targetId: number) {
+    const target = this.players.get(targetId);
+    if (!target || target === player || !this.canHit(player) || !this.canHit(target)) return;
+    // The stomper's centre should be about a player's height above the target's.
+    const below = target.at.y - player.at.y;
+    if (
+      Math.abs(target.at.x - player.at.x) > PLAYER_SIZE.w + HIT_SLACK ||
+      below < PLAYER_SIZE.h - 10 - HIT_SLACK ||
+      below > PLAYER_SIZE.h + 4 + HIT_SLACK
+    ) {
+      return;
+    }
+    const away = target.at.x < player.at.x ? -1 : 1;
+    this.hit(target, player, "stomp", away * STOMP.vx, STOMP.vy, STOMP.stun);
+  }
+
+  private shove(player: Player) {
+    if (!this.canHit(player) || this.time - player.shoveAt < SHOVE.cooldown) return;
+    player.shoveAt = this.time;
+    const dir = player.left ? -1 : 1;
+    for (const target of this.players.values()) {
+      if (target === player || !this.canHit(target)) continue;
+      if (!shoveReaches(player.at, player.left, target.at, HIT_SLACK)) continue;
+      this.hit(target, player, "shove", dir * SHOVE.vx, SHOVE.vy, SHOVE.stun);
+    }
+  }
+
+  private hit(target: Player, by: Player, kind: HitKind, vx: number, vy: number, stun: number) {
+    target.stunnedUntil = this.time + stun;
+    target.conn.send({ t: "hit", kind, by: by.id, vx, vy, stun });
   }
 
   private powerupDelay() {

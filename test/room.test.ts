@@ -1,8 +1,9 @@
 import { beforeEach, describe, expect, test } from "bun:test";
 import { Room } from "../src/server/room.ts";
 import { parseLevel, type TiledMap } from "../src/shared/level.ts";
+import { PLAYER_SIZE } from "../src/shared/physics.ts";
 import type { RoomState, ServerMessage } from "../src/shared/protocol.ts";
-import { FLAG_MOVE_EVERY, MAX_POWERUPS, POWERUP_DELAY } from "../src/shared/rules.ts";
+import { FLAG_MOVE_EVERY, MAX_POWERUPS, POWERUP_DELAY, SHOVE, STOMP } from "../src/shared/rules.ts";
 
 const castle = parseLevel((await Bun.file("assets/levels/castle.tmj").json()) as TiledMap);
 
@@ -18,6 +19,7 @@ function client() {
       return last.room;
     },
     effects: () => sent.filter((m) => m.t === "effect"),
+    hits: () => sent.filter((m) => m.t === "hit"),
   };
 }
 
@@ -47,7 +49,7 @@ function play(room: Room, host: { id: number }) {
 const flag = castle.flagSpots[0] ?? { x: 0, y: 0 };
 const away = castle.spawns[0] ?? { x: 0, y: 0 };
 const moveTo = (room: Room, who: { id: number }, at: { x: number; y: number }, dead = false) =>
-  room.receive(who.id, { t: "move", x: at.x, y: at.y, left: false, dead });
+  room.receive(who.id, { t: "move", x: at.x, y: at.y, left: false, dead, stunned: false });
 
 let room: Room;
 beforeEach(() => {
@@ -243,5 +245,91 @@ test("positions are only sent once a player has reported one", () => {
   play(room, a);
   expect(room.positions()).toEqual([]);
   moveTo(room, b, { x: 100.4, y: 200.6 });
-  expect(room.positions()).toEqual([[b.id, 100, 201, false, false]]);
+  expect(room.positions()).toEqual([[b.id, 100, 201, false, false, false]]);
+});
+
+describe("stomps and shoves", () => {
+  const ground = { x: 300, y: 300 };
+  const onHead = { x: ground.x + 3, y: ground.y - PLAYER_SIZE.h };
+  const face = (who: { id: number }, at: { x: number; y: number }, left: boolean) =>
+    room.receive(who.id, { t: "move", ...at, left, dead: false, stunned: false });
+
+  test("landing on someone's head knocks them away from you, stunned", () => {
+    const a = joined(room, "Ann");
+    const b = joined(room, "Bob");
+    play(room, a);
+    moveTo(room, a, onHead);
+    moveTo(room, b, ground);
+    room.receive(a.id, { t: "stomp", target: b.id });
+    expect(b.hits()).toEqual([
+      { t: "hit", kind: "stomp", by: a.id, vx: -STOMP.vx, vy: STOMP.vy, stun: STOMP.stun },
+    ]);
+    expect(a.hits()).toEqual([]);
+  });
+
+  test("a stomp from too far away doesn't count", () => {
+    const a = joined(room, "Ann");
+    const b = joined(room, "Bob");
+    play(room, a);
+    moveTo(room, a, { x: ground.x + 60, y: onHead.y });
+    moveTo(room, b, ground);
+    room.receive(a.id, { t: "stomp", target: b.id });
+    moveTo(room, a, { x: ground.x, y: ground.y - 80 });
+    room.receive(a.id, { t: "stomp", target: b.id });
+    expect(b.hits()).toEqual([]);
+  });
+
+  test("a shove pushes whoever is just in front of you", () => {
+    const a = joined(room, "Ann");
+    const b = joined(room, "Bob");
+    const c = joined(room, "Cat");
+    play(room, a);
+    face(a, ground, false);
+    moveTo(room, b, { x: ground.x + 20, y: ground.y }); // in front
+    moveTo(room, c, { x: ground.x - 20, y: ground.y }); // behind
+    room.receive(a.id, { t: "shove" });
+    expect(b.hits()).toMatchObject([{ kind: "shove", vx: SHOVE.vx, stun: SHOVE.stun }]);
+    expect(c.hits()).toEqual([]);
+
+    face(a, ground, true);
+    tick(room, SHOVE.cooldown + 0.1);
+    room.receive(a.id, { t: "shove" });
+    expect(c.hits()).toMatchObject([{ kind: "shove", vx: -SHOVE.vx }]);
+  });
+
+  test("shoving has a cooldown, and stunned players can't shove", () => {
+    const a = joined(room, "Ann");
+    const b = joined(room, "Bob");
+    play(room, a);
+    face(a, ground, false);
+    moveTo(room, b, { x: ground.x + 20, y: ground.y });
+    room.receive(a.id, { t: "shove" });
+    expect(b.hits()).toHaveLength(1);
+
+    // Bob is reeling, so he can't shove back.
+    face(b, { x: ground.x + 20, y: ground.y }, true);
+    room.receive(b.id, { t: "shove" });
+    expect(a.hits()).toHaveLength(0);
+    // And Ann can't shove again straight away.
+    tick(room, SHOVE.stun + 0.05);
+    room.receive(a.id, { t: "shove" });
+    expect(b.hits()).toHaveLength(1);
+
+    tick(room, SHOVE.cooldown);
+    room.receive(a.id, { t: "shove" });
+    expect(b.hits()).toHaveLength(2);
+  });
+
+  test("nobody can be hit before the game starts or while dead", () => {
+    const a = joined(room, "Ann");
+    const b = joined(room, "Bob");
+    face(a, ground, false);
+    moveTo(room, b, { x: ground.x + 20, y: ground.y });
+    room.receive(a.id, { t: "shove" });
+    play(room, a);
+    face(a, ground, false);
+    moveTo(room, b, { x: ground.x + 20, y: ground.y }, true);
+    room.receive(a.id, { t: "shove" });
+    expect(b.hits()).toEqual([]);
+  });
 });
