@@ -8,6 +8,6 @@ COPY public public
 COPY assets assets
 
 USER bun
-ENV PORT=8080
+ENV PORT=8080 NODE_ENV=production
 EXPOSE 8080
 CMD ["bun", "src/server/main.ts"]
