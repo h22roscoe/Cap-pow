@@ -1,0 +1,49 @@
+// Keyboard controls: arrows or WASD, with space or X to jump as well.
+
+import type { Input } from "../shared/physics.ts";
+
+const LEFT = new Set(["ArrowLeft", "KeyA"]);
+const RIGHT = new Set(["ArrowRight", "KeyD"]);
+const JUMP = new Set(["ArrowUp", "KeyW", "Space", "KeyX"]);
+const DOOR = new Set(["ArrowDown", "KeyS"]);
+
+export class Keyboard {
+  private held = new Set<string>();
+  private doorPressed = false;
+
+  constructor(target: Window = window) {
+    target.addEventListener("keydown", (e) => {
+      if (!isGameKey(e.code)) return;
+      e.preventDefault();
+      if (DOOR.has(e.code) && !e.repeat) this.doorPressed = true;
+      this.held.add(e.code);
+    });
+    target.addEventListener("keyup", (e) => this.held.delete(e.code));
+    // Let go of everything when the window loses focus, so nobody runs off on their own.
+    target.addEventListener("blur", () => this.held.clear());
+  }
+
+  get input(): Input {
+    return {
+      left: this.any(LEFT),
+      right: this.any(RIGHT),
+      jump: this.any(JUMP),
+    };
+  }
+
+  // Whether down was pressed since the last call: going through a door takes a fresh press.
+  takeDoorPress() {
+    const pressed = this.doorPressed;
+    this.doorPressed = false;
+    return pressed;
+  }
+
+  private any(keys: Set<string>) {
+    for (const key of keys) if (this.held.has(key)) return true;
+    return false;
+  }
+}
+
+function isGameKey(code: string) {
+  return LEFT.has(code) || RIGHT.has(code) || JUMP.has(code) || DOOR.has(code);
+}

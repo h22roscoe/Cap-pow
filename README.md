@@ -4,15 +4,15 @@
 
 A multiplayer capture-the-flag platformer for up to four players. Stand on the flag on your own to score a point a second. Every so often a power-up appears, and grabbing one slows, speeds up, freezes or changes the gravity of everyone else. The first player to the room's target score wins.
 
-We made it in 2016 for the WebApps course at Imperial College London. It's being rewritten now with the same gameplay and art on a much smaller stack: TypeScript on [Bun](https://bun.sh), drawn on a plain canvas, with no accounts or database. It isn't playable yet, but it already lives at [cap-pow.fly.dev](https://cap-pow.fly.dev).
+We made it in 2016 for the WebApps course at Imperial College London. It's being rewritten now with the same gameplay and art on a much smaller stack: TypeScript on [Bun](https://bun.sh), drawn on a plain canvas, with no accounts or database. Multiplayer isn't back yet, but you can run around the castle on your own at [cap-pow.fly.dev/play](https://cap-pow.fly.dev/play).
 
 The original code is kept at the [`v2016`](https://github.com/h22roscoe/Cap-pow/tree/v2016) tag.
 
 ## How to play
 
-- Move with the arrow keys and jump with <kbd>↑</kbd>. Press <kbd>↓</kbd> at a door to go through to the door it's linked to.
+- Move with the arrow keys or WASD, and jump with <kbd>↑</kbd> or space. Press <kbd>↓</kbd> at a door to go through to the door it's linked to.
 - You score while you're the only player at the flag. The flag moves every 15 seconds.
-- Lava costs you points, and you respawn after 3 seconds.
+- Lava kills you, and you come back at a random start point 3 seconds later.
 
 | Power-up | What it does to everyone else | For |
 |---|---|---|
@@ -25,9 +25,12 @@ The original code is kept at the [`v2016`](https://github.com/h22roscoe/Cap-pow/
 
 ## What's here
 
+- `src/shared`: the code the browser and server share. [`level.ts`](src/shared/level.ts) reads a level, [`physics.ts`](src/shared/physics.ts) moves the players (ported from the engine the 2016 game used) and [`rules.ts`](src/shared/rules.ts) has the flag and doors.
+- `src/client`: the game in the browser, drawn on a canvas.
+- `src/server`: serves the pages and assets.
 - `assets/images`: the tiles, player and power-up sprites, the flag, the level backgrounds and the logo.
 - `assets/sprites`: where each sprite sits in its image.
-- `assets/levels`: the levels, made in [Tiled](https://www.mapeditor.org). The castle is the one we played. The mountain was never finished.
+- `assets/levels`: the levels, made in [Tiled](https://www.mapeditor.org). The castle is the one we played, and its Positions layer holds the start points, flag spots and power-up spots. The mountain was never finished.
 
 ## Running it
 
