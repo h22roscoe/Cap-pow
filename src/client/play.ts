@@ -1,11 +1,13 @@
-// Practice on your own: run around the castle and score at the flag.
+// Practice on your own: run around the castle and score at the flag. Add ?tune to the address
+// to try out movement numbers.
 
 import { parseLevel, type TiledMap } from "../shared/level.ts";
-import { STEP } from "../shared/physics.ts";
-import { atFlag, RESPAWN_DELAY } from "../shared/rules.ts";
+import { STEP, TUNING } from "../shared/physics.ts";
+import { atFlag } from "../shared/rules.ts";
 import { Game } from "./game.ts";
 import { Keyboard } from "./input.ts";
 import { loadSprites } from "./sprites.ts";
+import { showTuningPanel } from "./tuning.ts";
 import { View } from "./view.ts";
 
 const level = parseLevel((await (await fetch("/assets/levels/castle.tmj")).json()) as TiledMap);
@@ -14,6 +16,12 @@ const view = await View.create(document.getElementById("game") as HTMLCanvasElem
 const game = new Game(level, view, sprites, new Keyboard());
 const scoreText = document.getElementById("score") as HTMLElement;
 const message = document.getElementById("message") as HTMLElement;
+
+if (new URLSearchParams(location.search).has("tune")) {
+  showTuningPanel(() => {
+    game.me.speed = TUNING.speed;
+  });
+}
 
 const flag = level.flagSpots[0] ?? { x: 0, y: 0 };
 let score = 0;
@@ -34,8 +42,7 @@ function update(dt: number) {
 function draw() {
   game.draw(flag, [], []);
   scoreText.textContent = String(score);
-  message.textContent =
-    game.deadFor === null ? "" : `Lava! Back in ${Math.ceil(RESPAWN_DELAY - game.deadFor)}`;
+  message.textContent = game.status;
 }
 
 // Fixed physics steps, however fast the screen refreshes.
