@@ -2,9 +2,9 @@
 
 # Cap-pow
 
-A multiplayer capture-the-flag platformer for up to four players. Stand on the flag on your own to score a point a second. Every so often a power-up appears, and grabbing one slows, speeds up, freezes or changes the gravity of everyone else. The first player to the room's target score wins.
+A multiplayer capture-the-flag platformer for up to four players. Grab the flag and score while you keep it, or hold the hill. Every so often a power-up appears, and grabbing one slows, speeds up, freezes or changes the gravity of everyone else. The first player to the room's target score wins.
 
-We made it in 2016 for the WebApps course at Imperial College London. It's being rewritten now with the same gameplay and art on a much smaller stack: TypeScript on [Bun](https://bun.sh), drawn on a plain canvas, with no accounts or database. Play it at [cap-pow.fly.dev](https://cap-pow.fly.dev): make a room, send the link to your friends and start when everyone's in. You can also run around the castle on your own at [/play](https://cap-pow.fly.dev/play).
+We made it in 2016 for the WebApps course at Imperial College London. It's been rewritten with the same art on a much smaller stack: TypeScript on [Bun](https://bun.sh), drawn on a plain canvas, with no accounts or database. Play it at [cap-pow.fly.dev](https://cap-pow.fly.dev): make a room, send the link to your friends and start when everyone's in. You can also run around the castle on your own at [/play](https://cap-pow.fly.dev/play).
 
 The original code is kept at the [`v2016`](https://github.com/h22roscoe/Cap-pow/tree/v2016) tag, and the rewrite with the 2016 rules unchanged is at [`classic`](https://github.com/h22roscoe/Cap-pow/tree/classic). Since then we've been changing the gameplay to make it more fun.
 
@@ -14,7 +14,10 @@ The original code is kept at the [`v2016`](https://github.com/h22roscoe/Cap-pow/
 - Jump while sliding down a wall to jump off it. If you're stuck, hold <kbd>R</kbd> to respawn.
 - Land on someone's head to stomp on them, or press <kbd>Z</kbd> or shift to shove whoever's in front of you. Either knocks them away and leaves them dazed for a moment: a second for a stomp, under half a second for a shove.
 - Rooms play to 30, 60 or 100 points. Whoever made the room starts the game.
-- You score while you're the only player at the flag. The flag moves every 15 seconds.
+- Each room picks how you score:
+  - **Carry the flag**: touch the flag to pick it up, and score a point a second while you carry it. It slows you down a little. Stomp on or shove the carrier to take it off them. If the carrier dies, the flag goes back to a random spot.
+  - **King of the hill**: score at the flag, sharing the point with anyone else there. The flag moves every 15 seconds, and a ghost flag shows where it's going 4 seconds before. It tends to go far from whoever is winning.
+  - **Classic**: as in 2016, you only score while you're the only player at the flag, and it moves every 15 seconds.
 - Lava kills you, and you come back at a random start point a second and a half later.
 
 | Power-up | What it does to everyone else | For |

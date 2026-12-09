@@ -6,7 +6,7 @@
     <title>Cap-pow! · capture the flag with power-ups</title>
     <meta
       name="description"
-      content="A capture-the-flag platformer for up to four players, in your browser. Stand on the flag on your own to score."
+      content="A capture-the-flag platformer for up to four players, in your browser. Grab the flag and keep it away from everyone else."
     />
     <link rel="icon" href="../../assets/favicons/favicon-32x32.png" />
     <link rel="apple-touch-icon" href="../../assets/favicons/apple-touch-icon.png" />
@@ -25,8 +25,8 @@
           <div>
             <h1>Capture the flag, <span>with power-ups</span></h1>
             <p>
-              Stand on the flag on your own to score a point a second. Grab a power-up to slow down,
-              speed up, freeze or move the flag on everyone else.
+              Grab the flag and keep it, or hold the hill. Stomp on and shove whoever's in your way,
+              and grab power-ups to slow down, speed up, freeze or move the flag on everyone else.
             </p>
           </div>
           <img class="hero-art" src="../../assets/images/logo.png" alt="Cap-pow!" width="447" height="273" />
@@ -46,6 +46,10 @@
                 <label><input type="radio" name="target" value="60" checked />60</label>
                 <label><input type="radio" name="target" value="100" />100</label>
               </div>
+            </div>
+            <div class="field">
+              <span class="field-label">How to score</span>
+              <div id="modes" class="choices"></div>
             </div>
             <button class="btn btn-big" type="submit">Create room</button>
             <p id="error" class="muted" role="alert" hidden></p>
