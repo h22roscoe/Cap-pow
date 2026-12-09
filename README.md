@@ -12,6 +12,7 @@ The original code is kept at the [`v2016`](https://github.com/h22roscoe/Cap-pow/
 
 - Move with the arrow keys or WASD, and jump with <kbd>↑</kbd> or space. Press <kbd>↓</kbd> at a door to go through to the door it's linked to.
 - Jump while sliding down a wall to jump off it. If you're stuck, hold <kbd>R</kbd> to respawn.
+- Land on someone's head to stomp on them, or press <kbd>Z</kbd> or shift to shove whoever's in front of you. Either knocks them away and leaves them dazed for a moment: a second for a stomp, under half a second for a shove.
 - Rooms play to 30, 60 or 100 points. Whoever made the room starts the game.
 - You score while you're the only player at the flag. The flag moves every 15 seconds.
 - Lava kills you, and you come back at a random start point a second and a half later.
