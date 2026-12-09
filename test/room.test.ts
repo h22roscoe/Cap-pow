@@ -60,7 +60,12 @@ const moveTo = (room: Room, who: { id: number }, at: { x: number; y: number }, d
 
 let room: Room;
 beforeEach(() => {
-  room = new Room("abc", { name: "Test room", target: 30, mode: "classic" }, castle, cycle(0.5));
+  room = new Room(
+    "abc",
+    { name: "Test room", target: 30, mode: "classic", map: "castle" },
+    castle,
+    cycle(0.5),
+  );
 });
 
 describe("joining", () => {
@@ -159,7 +164,12 @@ describe("scoring", () => {
 
 describe("carrying the flag", () => {
   const carry = (settings: Partial<RoomSettings> = {}) =>
-    new Room("c", { name: "Carry", target: 30, mode: "carry", ...settings }, castle, cycle(0.5));
+    new Room(
+      "c",
+      { name: "Carry", target: 30, mode: "carry", map: "castle", ...settings },
+      castle,
+      cycle(0.5),
+    );
   const near = (p: { x: number; y: number }) => ({ x: p.x + 15, y: p.y });
 
   test("the first to reach the flag picks it up and scores while carrying it", () => {
@@ -219,7 +229,8 @@ describe("carrying the flag", () => {
 });
 
 describe("king of the hill", () => {
-  const hill = () => new Room("h", { name: "Hill", target: 30, mode: "hill" }, castle, cycle(0.5));
+  const hill = () =>
+    new Room("h", { name: "Hill", target: 30, mode: "hill", map: "castle" }, castle, cycle(0.5));
 
   test("players at the flag share the points", () => {
     const r = hill();
@@ -279,7 +290,12 @@ describe("the flag", () => {
 
 describe("power-ups", () => {
   function withPowerups(random: () => number) {
-    const r = new Room("p", { name: "Power-ups", target: 100, mode: "classic" }, castle, random);
+    const r = new Room(
+      "p",
+      { name: "Power-ups", target: 100, mode: "classic", map: "castle" },
+      castle,
+      random,
+    );
     const a = joined(r, "Ann");
     const b = joined(r, "Bob");
     const c = joined(r, "Cat");

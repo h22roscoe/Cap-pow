@@ -11,7 +11,7 @@ import type {
   RoomState,
   ServerMessage,
 } from "../shared/protocol.ts";
-import { MODES } from "../shared/rules.ts";
+import { levelUrl, MAPS, type MapId, MODES } from "../shared/rules.ts";
 import { $, avatar, h, savedName, saveName } from "./common.ts";
 import { type Figure, Game, slotColour } from "./game.ts";
 import { Keyboard } from "./input.ts";
@@ -33,10 +33,12 @@ function connect(name: string) {
   url.searchParams.set("name", name);
   socket = new WebSocket(url);
   let welcomed = false;
+  // Handle messages in order, waiting for the map to load after the welcome.
+  let handled = Promise.resolve();
   socket.onmessage = (e) => {
     const msg = JSON.parse(e.data) as ServerMessage;
     if (msg.t === "welcome") welcomed = true;
-    receive(msg);
+    handled = handled.then(() => receive(msg));
   };
   socket.onclose = () => {
     if (!problemShown) {
@@ -93,20 +95,29 @@ $("start").addEventListener("click", () => send({ t: "start" }));
 
 // ----- The game -----
 
-const level = parseLevel((await (await fetch("/assets/levels/castle.tmj")).json()) as TiledMap);
 const sprites = await loadSprites();
-const view = await View.create($<HTMLCanvasElement>("canvas"), level);
-const game = new Game(level, view, sprites, new Keyboard());
+// Set up once the server says which map the room is on.
+let view!: View;
+let game!: Game;
+let loaded = false;
+
+async function load(map: MapId) {
+  const level = parseLevel((await (await fetch(levelUrl(map))).json()) as TiledMap);
+  view = await View.create($<HTMLCanvasElement>("canvas"), level);
+  game = new Game(level, view, sprites, new Keyboard());
+  loaded = true;
+}
 
 // Other players' last two reported positions, to move them smoothly between updates.
 type Track = { from: Position; to: Position; at: number };
 const tracks = new Map<number, Track>();
 const UPDATE_EVERY = 50; // ms between position updates from the server
 
-function receive(msg: ServerMessage) {
+async function receive(msg: ServerMessage) {
   switch (msg.t) {
     case "welcome":
       me = msg.you;
+      await load(msg.room.map);
       setRoom(msg.room);
       break;
     case "room":
@@ -193,6 +204,7 @@ function renderWaiting(r: RoomState) {
   $("waitingFor").hidden = host;
   $("waitingFor").textContent = `Waiting for ${nameOf(r.host)} to start the game.`;
   $("modeRule").textContent = `${MODES[r.mode].name}: ${MODES[r.mode].rule}`;
+  $("mapRule").textContent = `Played on the ${MAPS[r.map].name.toLowerCase()} map.`;
   $("targetRule").textContent = `First to ${r.target} points wins.`;
 }
 
@@ -315,7 +327,7 @@ function frame(now: number) {
   requestAnimationFrame(frame);
   const dt = Math.min((now - last) / 1000, 0.25);
   last = now;
-  if (!room || room.phase === "waiting") return;
+  if (!room || !loaded || room.phase === "waiting") return;
 
   behind += dt;
   const canMove = room.phase === "playing" || room.phase === "over";

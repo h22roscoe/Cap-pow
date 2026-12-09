@@ -1,7 +1,7 @@
 // Messages between the browser and the server, sent as JSON over a WebSocket per player.
 
 import type { Point } from "./level.ts";
-import type { EffectKind, HitKind, Mode, PowerupKind } from "./rules.ts";
+import type { EffectKind, HitKind, MapId, Mode, PowerupKind } from "./rules.ts";
 
 export type Phase = "waiting" | "countdown" | "playing" | "over";
 
@@ -20,6 +20,7 @@ export type RoomState = {
   name: string;
   target: number;
   mode: Mode;
+  map: MapId;
   phase: Phase;
   host: number; // the player who can start the game
   players: PlayerInfo[];
@@ -37,6 +38,7 @@ export type RoomSummary = {
   name: string;
   target: number;
   mode: Mode;
+  map: MapId;
   phase: Phase;
   players: number;
 };
