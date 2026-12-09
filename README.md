@@ -6,19 +6,20 @@ A multiplayer capture-the-flag platformer for up to four players. Stand on the f
 
 We made it in 2016 for the WebApps course at Imperial College London. It's being rewritten now with the same gameplay and art on a much smaller stack: TypeScript on [Bun](https://bun.sh), drawn on a plain canvas, with no accounts or database. Play it at [cap-pow.fly.dev](https://cap-pow.fly.dev): make a room, send the link to your friends and start when everyone's in. You can also run around the castle on your own at [/play](https://cap-pow.fly.dev/play).
 
-The original code is kept at the [`v2016`](https://github.com/h22roscoe/Cap-pow/tree/v2016) tag.
+The original code is kept at the [`v2016`](https://github.com/h22roscoe/Cap-pow/tree/v2016) tag, and the rewrite with the 2016 rules unchanged is at [`classic`](https://github.com/h22roscoe/Cap-pow/tree/classic). Since then we've been changing the gameplay to make it more fun.
 
 ## How to play
 
 - Move with the arrow keys or WASD, and jump with <kbd>↑</kbd> or space. Press <kbd>↓</kbd> at a door to go through to the door it's linked to.
+- Jump while sliding down a wall to jump off it. If you're stuck, hold <kbd>R</kbd> to respawn.
 - Rooms play to 30, 60 or 100 points. Whoever made the room starts the game.
 - You score while you're the only player at the flag. The flag moves every 15 seconds.
-- Lava kills you, and you come back at a random start point 3 seconds later.
+- Lava kills you, and you come back at a random start point a second and a half later.
 
 | Power-up | What it does to everyone else | For |
 |---|---|---|
 | Slow | half speed | 10s |
-| Fast | four times the speed | 5s |
+| Fast | two and a half times the speed | 5s |
 | Heavy | double gravity | 10s |
 | Light | a third of the gravity | 5s |
 | Freeze | can't move | 5s |
@@ -46,6 +47,8 @@ bun test
 bun run check        # types, lint and formatting
 bun run e2e          # the browser test, in Firefox
 ```
+
+To try out movement numbers, open [/play?tune](http://localhost:8080/play?tune). It shows a panel for changing speed, jump height, gravity and the rest while you play.
 
 Without Nix, install [Bun](https://bun.sh) 1.4, and Node for the browser test. The first time, run `npx playwright install firefox`.
 
