@@ -1,7 +1,8 @@
-// Your player in the level: moving, doors, lava, power-up effects, and drawing everyone.
+// Your player in the level: moving, doors, lava, power-up effects, stomps and shoves, and drawing
+// everyone.
 
 import type { Level, Point } from "../shared/level.ts";
-import { type Body, newBody, step, TUNING, touches } from "../shared/physics.ts";
+import { type Body, knock, newBody, step, TUNING, touches } from "../shared/physics.ts";
 import type { Powerup } from "../shared/protocol.ts";
 import {
   type ActiveEffect,
@@ -10,8 +11,11 @@ import {
   EFFECTS,
   type EffectKind,
   GIVE_UP_HOLD,
+  landsOn,
   type PowerupKind,
   RESPAWN_DELAY,
+  SHOVE,
+  STOMP,
   throughDoor,
   touchesPowerup,
 } from "../shared/rules.ts";
@@ -32,7 +36,21 @@ const POWERUP_SPRITES: Record<PowerupKind, string> = {
   flagMove: "purple",
 };
 
-export type Figure = Point & { slot: number; name: string; left: boolean; dead: boolean };
+export type Figure = Point & {
+  id?: number;
+  slot: number;
+  name: string;
+  left: boolean;
+  dead: boolean;
+  stunned: boolean;
+};
+
+// What happened in a step that the server needs to hear about.
+export type StepResult = { grabbed: number[]; stomped: number[]; shoved: boolean };
+const NOTHING: StepResult = { grabbed: [], stomped: [], shoved: false };
+
+// Seconds before you can stomp on the same player again, so one landing counts once.
+const STOMP_AGAIN_AFTER = 0.5;
 
 export class Game {
   readonly me: Body;
@@ -40,6 +58,10 @@ export class Game {
   givingUp = 0; // seconds the respawn key has been held
   readonly effects: ActiveEffect[] = [];
   private grabbed = new Set<number>(); // power-ups already reported, so each is sent once
+  private stompedAt = new Map<number, number>(); // player id to the time you last landed on them
+  private time = 0;
+  private shoveIn = 0; // seconds until you can shove again
+  private shovingFor = 0; // seconds left of drawing your shove
 
   constructor(
     readonly level: Level,
@@ -66,7 +88,11 @@ export class Game {
     this.givingUp = 0;
     this.effects.length = 0;
     this.grabbed.clear();
+    this.stompedAt.clear();
+    this.shoveIn = 0;
+    this.shovingFor = 0;
     this.keyboard.takeDoorPress();
+    this.keyboard.takeShovePress();
   }
 
   // What to tell the player about dying and coming back, if anything.
@@ -76,34 +102,69 @@ export class Game {
     return "";
   }
 
+  // Someone stomped on or shoved you.
+  hit(vx: number, vy: number, stun: number) {
+    if (!this.dead) knock(this.me, vx, vy, stun);
+  }
+
   addEffect(kind: EffectKind) {
     this.effects.push({ kind, secondsLeft: EFFECTS[kind].seconds });
   }
 
-  // One step. Returns the ids of power-ups you just touched.
-  update(dt: number, canMove: boolean, powerups: Powerup[] = []): number[] {
+  // One step, given where the other players are.
+  update(
+    dt: number,
+    canMove: boolean,
+    powerups: Powerup[] = [],
+    others: Figure[] = [],
+  ): StepResult {
+    this.time += dt;
+    this.shoveIn -= dt;
+    this.shovingFor -= dt;
     applyEffects(this.me, this.effects, dt, TUNING.speed);
     if (this.deadFor !== null) {
       this.deadFor += dt;
       if (this.deadFor >= RESPAWN_DELAY) this.respawn();
-      return [];
+      return NOTHING;
     }
     const input = canMove ? this.keyboard.input : { left: false, right: false, jump: false };
     const door = doorAt(this.level, this.me);
-    if (this.keyboard.takeDoorPress() && canMove && door) {
+    if (this.keyboard.takeDoorPress() && canMove && door && this.me.stun <= 0) {
       Object.assign(this.me, throughDoor(this.level, door, this.me), { vx: 0, vy: 0 });
     }
+    const wantsShove = this.keyboard.takeShovePress();
     step(this.me, input, this.level, dt);
     // Holding the respawn key for a moment is a way out of anywhere you're stuck.
     this.givingUp = canMove && this.keyboard.respawn ? this.givingUp + dt : 0;
     if (touches(this.me, this.level.lava, this.level) || this.givingUp >= GIVE_UP_HOLD) {
       this.deadFor = 0;
       this.givingUp = 0;
-      return [];
+      return NOTHING;
     }
-    const touched = powerups.filter((p) => !this.grabbed.has(p.id) && touchesPowerup(this.me, p));
-    for (const p of touched) this.grabbed.add(p.id);
-    return touched.map((p) => p.id);
+
+    const result: StepResult = { grabbed: [], stomped: [], shoved: false };
+    for (const p of powerups) {
+      if (!this.grabbed.has(p.id) && touchesPowerup(this.me, p)) {
+        this.grabbed.add(p.id);
+        result.grabbed.push(p.id);
+      }
+    }
+    if (!canMove || this.me.stun > 0 || this.me.frozen) return result;
+
+    for (const other of others) {
+      if (other.id === undefined || other.dead || other.stunned || !landsOn(this.me, other))
+        continue;
+      if (this.time - (this.stompedAt.get(other.id) ?? -1) < STOMP_AGAIN_AFTER) continue;
+      this.stompedAt.set(other.id, this.time);
+      this.me.vy = STOMP.bounce;
+      result.stomped.push(other.id);
+    }
+    if (wantsShove && this.shoveIn <= 0) {
+      this.shoveIn = SHOVE.cooldown;
+      this.shovingFor = 0.15;
+      result.shoved = true;
+    }
+    return result;
   }
 
   private respawn() {
@@ -139,7 +200,40 @@ export class Game {
         name: myName ?? "",
         left: this.me.facing === "left",
         dead: false,
+        stunned: this.me.stun > 0,
       });
+      if (this.shovingFor > 0) this.drawShove();
+    }
+  }
+
+  // A puff of air in front of you.
+  private drawShove() {
+    const { ctx } = this.view;
+    const dir = this.me.facing === "left" ? -1 : 1;
+    const x = this.me.x + dir * (this.me.w / 2 + SHOVE.reach / 2);
+    ctx.strokeStyle = "rgba(255, 255, 255, 0.8)";
+    ctx.lineWidth = 1.5;
+    for (const r of [4, 8, 12]) {
+      ctx.beginPath();
+      ctx.arc(x - dir * 10, this.me.y, r, -Math.PI / 3, Math.PI / 3, dir < 0);
+      if (dir < 0) ctx.arc(x + 10, this.me.y, r, (2 * Math.PI) / 3, (4 * Math.PI) / 3);
+      ctx.stroke();
+    }
+  }
+
+  // Stars circling the head of a stunned player.
+  private drawStars(f: Figure) {
+    const { ctx } = this.view;
+    const t = performance.now() / 200;
+    ctx.fillStyle = "#ffe14d";
+    for (let i = 0; i < 3; i++) {
+      const a = t + (i * 2 * Math.PI) / 3;
+      ctx.fillRect(
+        Math.round(f.x + Math.cos(a) * 8) - 1,
+        Math.round(f.y - 14 + Math.sin(a) * 2) - 1,
+        3,
+        3,
+      );
     }
   }
 
@@ -148,6 +242,7 @@ export class Game {
     const { ctx } = this.view;
     const sprite = this.sprites[`player${f.slot % 4}`];
     if (sprite) drawSprite(ctx, sprite, f.x, f.y, f.left);
+    if (f.stunned) this.drawStars(f);
     if (this.frozenLook(f)) {
       ctx.fillStyle = "rgba(160, 220, 255, 0.45)";
       ctx.fillRect(Math.round(f.x - 10), Math.round(f.y - 12), 20, 24);

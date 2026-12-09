@@ -123,6 +123,10 @@ function receive(msg: ServerMessage) {
       game.addEffect(msg.kind);
       flash(`${nameOf(msg.by)} grabbed ${EFFECT_NAMES[msg.kind]}`);
       break;
+    case "hit":
+      game.hit(msg.vx, msg.vy, msg.stun);
+      flash(`${nameOf(msg.by)} ${msg.kind === "stomp" ? "stomped on" : "shoved"} you`);
+      break;
     case "error":
       problem("Couldn't join", msg.message);
       break;
@@ -252,8 +256,8 @@ function flash(text: string) {
 function interpolate(track: Track, now: number): Position {
   const t = Math.min(1, (now - track.at) / UPDATE_EVERY);
   const [id, x1, y1] = track.from;
-  const [, x2, y2, left, dead] = track.to;
-  return [id, x1 + (x2 - x1) * t, y1 + (y2 - y1) * t, left, dead];
+  const [, x2, y2, left, dead, stunned] = track.to;
+  return [id, x1 + (x2 - x1) * t, y1 + (y2 - y1) * t, left, dead, stunned];
 }
 
 function others(now: number): Figure[] {
@@ -261,10 +265,16 @@ function others(now: number): Figure[] {
   for (const [id, track] of tracks) {
     const info = room?.players.find((p) => p.id === id);
     if (!info) continue;
-    const [, x, y, left, dead] = interpolate(track, now);
-    out.push({ x, y, left, dead, slot: info.slot, name: info.name });
+    const [, x, y, left, dead, stunned] = interpolate(track, now);
+    out.push({ id, x, y, left, dead, stunned, slot: info.slot, name: info.name });
   }
   return out;
+}
+
+function sendPosition() {
+  sinceSent = 0;
+  const { x, y, facing, stun } = game.me;
+  send({ t: "move", x, y, left: facing === "left", dead: game.dead, stunned: stun > 0 });
 }
 
 // Fixed physics steps, and your position to the server 20 times a second.
@@ -279,19 +289,23 @@ function frame(now: number) {
 
   behind += dt;
   const canMove = room.phase === "playing" || room.phase === "over";
+  const playing = room.phase === "playing";
+  const figures = others(now);
   while (behind >= STEP) {
-    const touched = game.update(STEP, canMove, room.phase === "playing" ? room.powerups : []);
-    for (const id of touched) send({ t: "grab", id });
+    const result = game.update(STEP, canMove, playing ? room.powerups : [], playing ? figures : []);
+    for (const id of result.grabbed) send({ t: "grab", id });
+    if (result.stomped.length > 0 || result.shoved) {
+      // The server checks hits against where you are, so tell it first.
+      sendPosition();
+      for (const target of result.stomped) send({ t: "stomp", target });
+      if (result.shoved) send({ t: "shove" });
+    }
     behind -= STEP;
   }
   sinceSent += dt;
-  if (sinceSent >= UPDATE_EVERY / 1000) {
-    sinceSent = 0;
-    const { x, y, facing } = game.me;
-    send({ t: "move", x, y, left: facing === "left", dead: game.dead });
-  }
+  if (sinceSent >= UPDATE_EVERY / 1000) sendPosition();
 
-  game.draw(room.flag, room.powerups, others(now), myInfo()?.name);
+  game.draw(room.flag, room.powerups, figures, myInfo()?.name);
   $("status").textContent = game.status || (now < flashUntil ? flashText : "");
 }
 requestAnimationFrame(frame);

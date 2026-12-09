@@ -126,9 +126,20 @@ function parseClientMessage(raw: string): ClientMessage | null {
         return { t: "start" };
       case "move":
         if (typeof msg.x !== "number" || typeof msg.y !== "number") return null;
-        return { t: "move", x: msg.x, y: msg.y, left: msg.left === true, dead: msg.dead === true };
+        return {
+          t: "move",
+          x: msg.x,
+          y: msg.y,
+          left: msg.left === true,
+          dead: msg.dead === true,
+          stunned: msg.stunned === true,
+        };
       case "grab":
         return typeof msg.id === "number" ? { t: "grab", id: msg.id } : null;
+      case "stomp":
+        return typeof msg.target === "number" ? { t: "stomp", target: msg.target } : null;
+      case "shove":
+        return { t: "shove" };
       default:
         return null;
     }

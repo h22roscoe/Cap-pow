@@ -1,4 +1,5 @@
-// Keyboard controls: arrows or WASD, with space or X to jump as well, and R to respawn.
+// Keyboard controls: arrows or WASD, with space or X to jump as well, Z, E or shift to shove,
+// and R to respawn.
 
 import type { Input } from "../shared/physics.ts";
 
@@ -7,16 +8,19 @@ const RIGHT = new Set(["ArrowRight", "KeyD"]);
 const JUMP = new Set(["ArrowUp", "KeyW", "Space", "KeyX"]);
 const DOOR = new Set(["ArrowDown", "KeyS"]);
 const RESPAWN = new Set(["KeyR"]);
+const SHOVE = new Set(["KeyZ", "KeyE", "ShiftLeft", "ShiftRight"]);
 
 export class Keyboard {
   private held = new Set<string>();
   private doorPressed = false;
+  private shovePressed = false;
 
   constructor(target: Window = window) {
     target.addEventListener("keydown", (e) => {
       if (!isGameKey(e.code)) return;
       e.preventDefault();
       if (DOOR.has(e.code) && !e.repeat) this.doorPressed = true;
+      if (SHOVE.has(e.code) && !e.repeat) this.shovePressed = true;
       this.held.add(e.code);
     });
     target.addEventListener("keyup", (e) => this.held.delete(e.code));
@@ -43,6 +47,13 @@ export class Keyboard {
     return pressed;
   }
 
+  // Whether a shove key was pressed since the last call.
+  takeShovePress() {
+    const pressed = this.shovePressed;
+    this.shovePressed = false;
+    return pressed;
+  }
+
   private any(keys: Set<string>) {
     for (const key of keys) if (this.held.has(key)) return true;
     return false;
@@ -50,5 +61,5 @@ export class Keyboard {
 }
 
 function isGameKey(code: string) {
-  return [LEFT, RIGHT, JUMP, DOOR, RESPAWN].some((keys) => keys.has(code));
+  return [LEFT, RIGHT, JUMP, DOOR, RESPAWN, SHOVE].some((keys) => keys.has(code));
 }

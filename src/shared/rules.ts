@@ -1,7 +1,7 @@
 // Game rules from the 2016 game that aren't movement.
 
 import type { Door, Level, Point } from "./level.ts";
-import type { Body } from "./physics.ts";
+import { type Body, PLAYER_SIZE } from "./physics.ts";
 
 // You're at the flag when your centre is within this far of the flag's centre.
 export const FLAG_REACH = { x: 45, y: 15 };
@@ -91,6 +91,33 @@ export function applyEffects(body: Body, effects: ActiveEffect[], dt: number, ba
     body.gravity *= EFFECTS[e.kind].gravity;
     if (e.kind === "freeze") body.frozen = true;
   }
+}
+
+// ----- Stomps and shoves -----
+
+// Landing on someone's head bounces you up and knocks them away, stunned.
+export const STOMP = { stun: 1, vx: 120, vy: -200, bounce: -250 };
+// A shove pushes anyone just in front of you. It can't be used again straight away.
+export const SHOVE = { reach: 30, stun: 0.4, vx: 380, vy: -180, cooldown: 0.8 };
+export type HitKind = "stomp" | "shove";
+
+// Whether a falling body is landing on the head of a player standing at a point.
+export function landsOn(body: Body, target: Point) {
+  const below = target.y - body.y; // how far the target's centre is under yours
+  return (
+    body.vy > 0 &&
+    Math.abs(target.x - body.x) < PLAYER_SIZE.w * 0.9 &&
+    below > PLAYER_SIZE.h - 10 &&
+    below < PLAYER_SIZE.h + 4
+  );
+}
+
+// Whether a shove from a player at one point, facing left or right, reaches a player at another.
+export function shoveReaches(from: Point, facingLeft: boolean, target: Point, slack = 0) {
+  const ahead = (target.x - from.x) * (facingLeft ? -1 : 1);
+  return (
+    ahead > -4 - slack && ahead < SHOVE.reach + slack && Math.abs(target.y - from.y) < 16 + slack
+  );
 }
 
 // ----- Matches -----
