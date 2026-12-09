@@ -125,4 +125,28 @@ export function shoveReaches(from: Point, facingLeft: boolean, target: Point, sl
 export const MAX_PLAYERS = 4;
 export const TARGETS = [30, 60, 100] as const;
 export const DEFAULT_TARGET = 60;
+
+// How you score. Each room picks one.
+export const MODES = {
+  carry: {
+    name: "Carry the flag",
+    rule: "Grab the flag and score a point a second while you carry it. Stomp on or shove whoever has it to take it.",
+  },
+  hill: {
+    name: "King of the hill",
+    rule: "Score at the flag, sharing points with anyone else there. A ghost flag shows where it's going next.",
+  },
+  classic: {
+    name: "Classic",
+    rule: "Score a point a second while you're at the flag on your own, as in 2016.",
+  },
+} as const;
+export type Mode = keyof typeof MODES;
+export const DEFAULT_MODE: Mode = "carry";
+export const isMode = (m: unknown): m is Mode => typeof m === "string" && Object.hasOwn(MODES, m);
+
+// Carrying the flag slows you down a little, so others can catch you.
+export const CARRY_SPEED = 0.85;
+// In king of the hill, the next flag spot shows this many seconds before the flag moves.
+export const HILL_WARNING = 4;
 export const COUNTDOWN = 5;

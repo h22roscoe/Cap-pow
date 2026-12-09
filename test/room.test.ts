@@ -1,9 +1,16 @@
 import { beforeEach, describe, expect, test } from "bun:test";
-import { Room } from "../src/server/room.ts";
+import { Room, type RoomSettings } from "../src/server/room.ts";
 import { parseLevel, type TiledMap } from "../src/shared/level.ts";
 import { PLAYER_SIZE } from "../src/shared/physics.ts";
 import type { RoomState, ServerMessage } from "../src/shared/protocol.ts";
-import { FLAG_MOVE_EVERY, MAX_POWERUPS, POWERUP_DELAY, SHOVE, STOMP } from "../src/shared/rules.ts";
+import {
+  FLAG_MOVE_EVERY,
+  HILL_WARNING,
+  MAX_POWERUPS,
+  POWERUP_DELAY,
+  SHOVE,
+  STOMP,
+} from "../src/shared/rules.ts";
 
 const castle = parseLevel((await Bun.file("assets/levels/castle.tmj").json()) as TiledMap);
 
@@ -53,7 +60,7 @@ const moveTo = (room: Room, who: { id: number }, at: { x: number; y: number }, d
 
 let room: Room;
 beforeEach(() => {
-  room = new Room("abc", "Test room", 30, castle, cycle(0.5));
+  room = new Room("abc", { name: "Test room", target: 30, mode: "classic" }, castle, cycle(0.5));
 });
 
 describe("joining", () => {
@@ -150,6 +157,113 @@ describe("scoring", () => {
   });
 });
 
+describe("carrying the flag", () => {
+  const carry = (settings: Partial<RoomSettings> = {}) =>
+    new Room("c", { name: "Carry", target: 30, mode: "carry", ...settings }, castle, cycle(0.5));
+  const near = (p: { x: number; y: number }) => ({ x: p.x + 15, y: p.y });
+
+  test("the first to reach the flag picks it up and scores while carrying it", () => {
+    const r = carry();
+    const a = joined(r, "Ann");
+    const b = joined(r, "Bob");
+    play(r, a);
+    moveTo(r, a, flag);
+    moveTo(r, b, flag);
+    r.tick(0.05);
+    expect(a.room.carrier).toBe(a.id);
+    // Carrying it away from where it was still scores; Bob, left at the spot, doesn't.
+    moveTo(r, a, away);
+    tick(r, 3);
+    expect(a.room.players.map((p) => p.score)).toEqual([3, 0]);
+  });
+
+  test("hitting the carrier takes the flag", () => {
+    const r = carry();
+    const a = joined(r, "Ann");
+    const b = joined(r, "Bob");
+    play(r, a);
+    moveTo(r, a, flag);
+    r.tick(0.05);
+    r.receive(b.id, { t: "move", ...near(flag), left: true, dead: false, stunned: false });
+    r.receive(b.id, { t: "shove" });
+    expect(a.room.carrier).toBe(b.id);
+  });
+
+  test("dying or leaving drops the flag at a new spot", () => {
+    const r = carry();
+    const a = joined(r, "Ann");
+    const b = joined(r, "Bob");
+    play(r, a);
+    moveTo(r, a, flag);
+    r.tick(0.05);
+    moveTo(r, a, away, true);
+    r.tick(0.05);
+    expect(a.room.carrier).toBeNull();
+    expect(a.room.flag).not.toEqual(flag);
+
+    moveTo(r, b, a.room.flag);
+    r.tick(0.05);
+    expect(a.room.carrier).toBe(b.id);
+    r.leave(b.id);
+    expect(a.room.carrier).toBeNull();
+  });
+
+  test("the flag only moves on its own when nobody has it", () => {
+    const r = carry();
+    const a = joined(r, "Ann");
+    play(r, a);
+    moveTo(r, a, flag);
+    tick(r, FLAG_MOVE_EVERY + 1);
+    expect(a.room).toMatchObject({ carrier: a.id, flag });
+  });
+});
+
+describe("king of the hill", () => {
+  const hill = () => new Room("h", { name: "Hill", target: 30, mode: "hill" }, castle, cycle(0.5));
+
+  test("players at the flag share the points", () => {
+    const r = hill();
+    const a = joined(r, "Ann");
+    const b = joined(r, "Bob");
+    const c = joined(r, "Cat");
+    play(r, a);
+    moveTo(r, a, flag);
+    moveTo(r, b, { x: flag.x + 20, y: flag.y });
+    moveTo(r, c, away);
+    tick(r, 4);
+    expect(a.room.players.map((p) => p.score)).toEqual([2, 2, 0]);
+  });
+
+  test("the next spot shows a few seconds before the flag moves there", () => {
+    const r = hill();
+    const a = joined(r, "Ann");
+    play(r, a);
+    tick(r, FLAG_MOVE_EVERY - HILL_WARNING - 0.5);
+    expect(a.room.nextFlag).toBeNull();
+    tick(r, 1);
+    const next = a.room.nextFlag;
+    expect(next).not.toBeNull();
+    expect(next).not.toEqual(flag);
+    tick(r, HILL_WARNING);
+    expect(a.room.flag).toEqual(next as { x: number; y: number });
+    expect(a.room.nextFlag).toBeNull();
+  });
+
+  test("the next spot is far from whoever is winning", () => {
+    const r = hill();
+    const a = joined(r, "Ann");
+    play(r, a);
+    moveTo(r, a, flag);
+    tick(r, FLAG_MOVE_EVERY - HILL_WARNING + 0.5);
+    const next = a.room.nextFlag;
+    if (!next) throw new Error("no next flag");
+    const distance = (s: { x: number; y: number }) => Math.hypot(s.x - flag.x, s.y - flag.y);
+    const sorted = castle.flagSpots.map(distance).sort((x, y) => x - y);
+    const median = sorted[Math.floor(sorted.length / 2)] ?? 0;
+    expect(distance(next)).toBeGreaterThanOrEqual(median);
+  });
+});
+
 describe("the flag", () => {
   test("moves to a different spot every 15 seconds", () => {
     const a = joined(room, "Ann");
@@ -165,7 +279,7 @@ describe("the flag", () => {
 
 describe("power-ups", () => {
   function withPowerups(random: () => number) {
-    const r = new Room("p", "Power-ups", 100, castle, random);
+    const r = new Room("p", { name: "Power-ups", target: 100, mode: "classic" }, castle, random);
     const a = joined(r, "Ann");
     const b = joined(r, "Bob");
     const c = joined(r, "Cat");

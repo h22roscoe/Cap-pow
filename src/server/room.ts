@@ -1,5 +1,8 @@
 // One room: its players, and the game they play. The server owns the rules: the flag, the
 // scores, the power-ups and who wins. Each browser moves its own player and reports where it is.
+//
+// There are three ways to score (see MODES): classic, as in 2016; carrying the flag; and king
+// of the hill, where the flag's next spot shows in advance and players at it share the points.
 
 import type { Level, Point } from "../shared/level.ts";
 import { PLAYER_SIZE } from "../shared/physics.ts";
@@ -17,9 +20,11 @@ import {
   atFlag,
   COUNTDOWN,
   FLAG_MOVE_EVERY,
+  HILL_WARNING,
   type HitKind,
   MAX_PLAYERS,
   MAX_POWERUPS,
+  type Mode,
   POWERUP_DELAY,
   POWERUP_DRAW,
   POWERUP_SIZE,
@@ -38,7 +43,10 @@ type Player = PlayerInfo & {
   stunned: boolean; // as the player last reported
   stunnedUntil: number; // game clock time of the last hit's stun wearing off
   shoveAt: number; // game clock time of the last shove
+  share: number; // part of a point earned so far, in king of the hill
 };
+
+export type RoomSettings = { name: string; target: number; mode: Mode };
 
 // Positions come from the browsers and are a moment old, so allow some slack when checking a
 // grab, a stomp or a shove.
@@ -53,25 +61,31 @@ export class Room {
   private host = 0;
   private countdown = 0;
   private flag: Point;
+  private carrier: number | null = null;
+  private nextFlag: Point | null = null;
   private powerups: Powerup[] = [];
   private winner: number | null = null;
   // Timers, in seconds.
   private countdownLeft = 0;
   private scoreClock = 0;
-  private flagMoveIn = 0;
+  private flagMoveIn = 0; // the flag moves on its own when this runs out
   private powerupIn = 0;
   private time = 0; // seconds of play, for stuns and cooldowns
   emptyFor = 0;
 
+  readonly name: string;
+  readonly target: number;
+  readonly mode: Mode;
+
   constructor(
     readonly id: string,
-    readonly name: string,
-    readonly target: number,
+    settings: RoomSettings,
     private readonly level: Level,
     private readonly random: () => number = Math.random,
     // Called when anything the lobby shows changes.
     private readonly onSummaryChange: () => void = () => {},
   ) {
+    ({ name: this.name, target: this.target, mode: this.mode } = settings);
     this.flag = level.flagSpots[0] ?? { x: 0, y: 0 };
   }
 
@@ -80,6 +94,7 @@ export class Room {
       id: this.id,
       name: this.name,
       target: this.target,
+      mode: this.mode,
       phase: this.phase,
       players: this.players.size,
     };
@@ -90,6 +105,7 @@ export class Room {
       id: this.id,
       name: this.name,
       target: this.target,
+      mode: this.mode,
       phase: this.phase,
       host: this.host,
       players: [...this.players.values()].map(({ id, name, slot, score }) => ({
@@ -100,6 +116,8 @@ export class Room {
       })),
       countdown: this.countdown,
       flag: this.flag,
+      carrier: this.carrier,
+      nextFlag: this.nextFlag,
       powerups: this.powerups,
       winner: this.winner,
     };
@@ -133,6 +151,7 @@ export class Room {
       stunned: false,
       stunnedUntil: 0,
       shoveAt: Number.NEGATIVE_INFINITY,
+      share: 0,
     };
     this.players.set(player.id, player);
     if (!this.players.has(this.host)) this.host = player.id;
@@ -145,6 +164,7 @@ export class Room {
 
   leave(id: number) {
     if (!this.players.delete(id)) return;
+    if (this.carrier === id) this.dropFlag();
     if (this.host === id) {
       // The longest-standing player takes over.
       const ids = [...this.players.keys()];
@@ -216,8 +236,8 @@ export class Room {
     if (this.phase !== "playing") return;
 
     this.time += dt;
-    this.flagMoveIn -= dt;
-    if (this.flagMoveIn <= 0) this.moveFlag();
+    if (this.mode === "carry") this.carryRules(dt);
+    else this.flagRules(dt);
 
     this.powerupIn -= dt;
     if (this.powerupIn <= 0) {
@@ -225,12 +245,43 @@ export class Room {
       this.powerupIn = this.powerupDelay();
     }
 
-    // A point a second to whoever is at the flag on their own.
+    // Points come once a second.
     this.scoreClock += dt;
     while (this.scoreClock >= 1 && this.phase === "playing") {
       this.scoreClock -= 1;
-      this.scoreFlag();
+      this.scoreSecond();
     }
+  }
+
+  // Classic and king of the hill: the flag stands still and moves every so often.
+  private flagRules(dt: number) {
+    this.flagMoveIn -= dt;
+    if (this.mode === "hill" && !this.nextFlag && this.flagMoveIn <= HILL_WARNING) {
+      this.nextFlag = this.farFromLeader() ?? null;
+      this.broadcastState();
+    }
+    if (this.flagMoveIn <= 0) this.moveFlag(this.nextFlag ?? undefined);
+  }
+
+  // Carrying the flag: the first player to reach it picks it up. Dying or leaving drops it,
+  // and it moves on its own only if nobody picks it up.
+  private carryRules(dt: number) {
+    const carrier = this.carrier === null ? undefined : this.players.get(this.carrier);
+    if (carrier?.dead) this.dropFlag();
+    if (this.carrier !== null) return;
+    const taker = [...this.players.values()].find((p) => this.canHit(p) && atFlag(p.at, this.flag));
+    if (taker) {
+      this.carrier = taker.id;
+      this.broadcastState();
+      return;
+    }
+    this.flagMoveIn -= dt;
+    if (this.flagMoveIn <= 0) this.moveFlag();
+  }
+
+  private dropFlag() {
+    this.carrier = null;
+    this.moveFlag();
   }
 
   private start() {
@@ -246,6 +297,8 @@ export class Room {
     this.winner = null;
     this.powerups = [];
     this.flag = this.level.flagSpots[0] ?? this.flag;
+    this.carrier = null;
+    this.nextFlag = null;
     this.scoreClock = 0;
     this.flagMoveIn = FLAG_MOVE_EVERY;
     this.powerupIn = this.powerupDelay();
@@ -257,30 +310,67 @@ export class Room {
       p.stunned = false;
       p.stunnedUntil = 0;
       p.shoveAt = Number.NEGATIVE_INFINITY;
+      p.share = 0;
     }
   }
 
-  private scoreFlag() {
-    const there = [...this.players.values()].filter(
-      (p) => p.at && !p.dead && atFlag(p.at, this.flag),
-    );
-    const [scorer] = there;
-    if (!scorer || there.length > 1) return;
-    scorer.score++;
-    if (scorer.score >= this.target) {
+  private scoreSecond() {
+    const alive = [...this.players.values()].filter((p) => p.at && !p.dead);
+    if (this.mode === "carry") {
+      const carrier = alive.find((p) => p.id === this.carrier);
+      if (carrier) this.award(carrier, 1);
+      return;
+    }
+    const there = alive.filter((p) => p.at && atFlag(p.at, this.flag));
+    if (this.mode === "classic") {
+      // Only on your own.
+      const [scorer] = there;
+      if (scorer && there.length === 1) this.award(scorer, 1);
+      return;
+    }
+    // King of the hill: everyone there shares the point.
+    for (const p of there) this.award(p, 1 / there.length);
+  }
+
+  private award(player: Player, points: number) {
+    if (this.phase !== "playing") return;
+    player.share += points;
+    if (player.share < 1 - 1e-9) return;
+    player.share = 0;
+    player.score++;
+    if (player.score >= this.target) {
       this.phase = "over";
-      this.winner = scorer.id;
+      this.winner = player.id;
       this.powerups = [];
       this.onSummaryChange();
     }
     this.broadcastState();
   }
 
-  private moveFlag() {
+  // Move the flag: to the spot given, or a random spot that isn't where it is now.
+  private moveFlag(to?: Point) {
     const spots = this.level.flagSpots.filter((s) => s.x !== this.flag.x || s.y !== this.flag.y);
-    this.flag = this.pick(spots) ?? this.flag;
+    this.flag = to ?? this.pick(spots) ?? this.flag;
+    this.nextFlag = null;
     this.flagMoveIn = FLAG_MOVE_EVERY;
     this.broadcastState();
+  }
+
+  // For king of the hill: a flag spot in the half furthest from whoever is winning, so the
+  // leader has to work for the next one. Any spot when nobody has scored yet.
+  private farFromLeader(): Point | undefined {
+    const spots = this.level.flagSpots.filter((s) => s.x !== this.flag.x || s.y !== this.flag.y);
+    const leader = [...this.players.values()]
+      .filter((p) => p.at && p.score > 0)
+      .sort((a, b) => b.score - a.score)[0];
+    if (!leader?.at) return this.pick(spots);
+    const { x, y } = leader.at;
+    const far = spots
+      .map((s) => ({ s, d: Math.hypot(s.x - x, s.y - y) }))
+      .sort((a, b) => b.d - a.d)
+      .slice(0, Math.max(1, Math.ceil(spots.length / 2)))
+      .map(({ s }) => s);
+    return this.pick(far);
   }
 
   private spawnPowerup() {
@@ -306,7 +396,9 @@ export class Room {
     }
     this.powerups = this.powerups.filter((p) => p !== powerup);
     if (powerup.kind === "flagMove") {
-      this.moveFlag();
+      // Knocks the flag out of the carrier's hands, too.
+      this.carrier = null;
+      this.moveFlag(this.mode === "hill" ? this.farFromLeader() : undefined);
       return;
     }
     this.broadcastState();
@@ -348,6 +440,11 @@ export class Room {
   private hit(target: Player, by: Player, kind: HitKind, vx: number, vy: number, stun: number) {
     target.stunnedUntil = this.time + stun;
     target.conn.send({ t: "hit", kind, by: by.id, vx, vy, stun });
+    // Hitting whoever has the flag takes it off them.
+    if (this.carrier === target.id) {
+      this.carrier = by.id;
+      this.broadcastState();
+    }
   }
 
   private powerupDelay() {
