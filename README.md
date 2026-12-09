@@ -4,7 +4,7 @@
 
 A multiplayer capture-the-flag platformer for up to four players. Stand on the flag on your own to score a point a second. Every so often a power-up appears, and grabbing one slows, speeds up, freezes or changes the gravity of everyone else. The first player to the room's target score wins.
 
-We made it in 2016 for the WebApps course at Imperial College London. It's being rewritten now with the same gameplay and art on a much smaller stack: TypeScript on [Bun](https://bun.sh), drawn on a plain canvas, with no accounts or database. Nothing runs yet.
+We made it in 2016 for the WebApps course at Imperial College London. It's being rewritten now with the same gameplay and art on a much smaller stack: TypeScript on [Bun](https://bun.sh), drawn on a plain canvas, with no accounts or database. It isn't playable yet, but it already lives at [cap-pow.fly.dev](https://cap-pow.fly.dev).
 
 The original code is kept at the [`v2016`](https://github.com/h22roscoe/Cap-pow/tree/v2016) tag.
 
@@ -42,6 +42,14 @@ bun run check        # types, lint and formatting
 ```
 
 Without Nix, install [Bun](https://bun.sh) 1.4.
+
+## Deploying
+
+Pull requests are checked by CI. Merging to `master` deploys to [Fly.io](https://fly.io) through [`deploy.yml`](.github/workflows/deploy.yml), once CI passes on the merged commit, and only when the app changed. To deploy by hand:
+
+```sh
+fly deploy --remote-only --ha=false
+```
 
 ## Credits
 
