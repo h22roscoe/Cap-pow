@@ -1,4 +1,4 @@
-// Keyboard controls: arrows or WASD, with space or X to jump as well.
+// Keyboard controls: arrows or WASD, with space or X to jump as well, and R to respawn.
 
 import type { Input } from "../shared/physics.ts";
 
@@ -6,6 +6,7 @@ const LEFT = new Set(["ArrowLeft", "KeyA"]);
 const RIGHT = new Set(["ArrowRight", "KeyD"]);
 const JUMP = new Set(["ArrowUp", "KeyW", "Space", "KeyX"]);
 const DOOR = new Set(["ArrowDown", "KeyS"]);
+const RESPAWN = new Set(["KeyR"]);
 
 export class Keyboard {
   private held = new Set<string>();
@@ -31,6 +32,10 @@ export class Keyboard {
     };
   }
 
+  get respawn() {
+    return this.any(RESPAWN);
+  }
+
   // Whether down was pressed since the last call: going through a door takes a fresh press.
   takeDoorPress() {
     const pressed = this.doorPressed;
@@ -45,5 +50,5 @@ export class Keyboard {
 }
 
 function isGameKey(code: string) {
-  return LEFT.has(code) || RIGHT.has(code) || JUMP.has(code) || DOOR.has(code);
+  return [LEFT, RIGHT, JUMP, DOOR, RESPAWN].some((keys) => keys.has(code));
 }

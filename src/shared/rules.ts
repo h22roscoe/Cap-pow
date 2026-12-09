@@ -5,8 +5,10 @@ import type { Body } from "./physics.ts";
 
 // You're at the flag when your centre is within this far of the flag's centre.
 export const FLAG_REACH = { x: 45, y: 15 };
-// Seconds after falling in lava before you come back.
-export const RESPAWN_DELAY = 3;
+// Seconds after dying before you come back; 3 in 2016.
+export const RESPAWN_DELAY = 1.5;
+// How long to hold the respawn key to give up and start again.
+export const GIVE_UP_HOLD = 1;
 
 export function atFlag(player: Point, flag: Point) {
   return (
@@ -39,7 +41,8 @@ export type PowerupKind = "slow" | "fast" | "heavy" | "light" | "freeze" | "flag
 // Flag move has no effect on players: it moves the flag.
 export const EFFECTS = {
   slow: { seconds: 10, speed: 1 / 2, gravity: 1 },
-  fast: { seconds: 5, speed: 4, gravity: 1 },
+  // Four times in 2016, when walking was slower. This keeps it near the same top speed.
+  fast: { seconds: 5, speed: 2.5, gravity: 1 },
   heavy: { seconds: 10, speed: 1, gravity: 2 },
   light: { seconds: 5, speed: 1, gravity: 1 / 3 },
   freeze: { seconds: 5, speed: 1, gravity: 1 },

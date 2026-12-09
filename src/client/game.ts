@@ -1,7 +1,7 @@
 // Your player in the level: moving, doors, lava, power-up effects, and drawing everyone.
 
 import type { Level, Point } from "../shared/level.ts";
-import { type Body, newBody, SPEED, step, touches } from "../shared/physics.ts";
+import { type Body, newBody, step, TUNING, touches } from "../shared/physics.ts";
 import type { Powerup } from "../shared/protocol.ts";
 import {
   type ActiveEffect,
@@ -9,6 +9,7 @@ import {
   doorAt,
   EFFECTS,
   type EffectKind,
+  GIVE_UP_HOLD,
   type PowerupKind,
   RESPAWN_DELAY,
   throughDoor,
@@ -35,7 +36,8 @@ export type Figure = Point & { slot: number; name: string; left: boolean; dead: 
 
 export class Game {
   readonly me: Body;
-  deadFor: number | null = null; // seconds since falling in lava, or null when alive
+  deadFor: number | null = null; // seconds since dying, or null when alive
+  givingUp = 0; // seconds the respawn key has been held
   readonly effects: ActiveEffect[] = [];
   private grabbed = new Set<number>(); // power-ups already reported, so each is sent once
 
@@ -61,9 +63,17 @@ export class Game {
   reset() {
     Object.assign(this.me, newBody(this.startPoint()));
     this.deadFor = null;
+    this.givingUp = 0;
     this.effects.length = 0;
     this.grabbed.clear();
     this.keyboard.takeDoorPress();
+  }
+
+  // What to tell the player about dying and coming back, if anything.
+  get status() {
+    if (this.deadFor !== null) return "Respawning…";
+    if (this.givingUp > 0) return "Keep holding R to respawn";
+    return "";
   }
 
   addEffect(kind: EffectKind) {
@@ -72,7 +82,7 @@ export class Game {
 
   // One step. Returns the ids of power-ups you just touched.
   update(dt: number, canMove: boolean, powerups: Powerup[] = []): number[] {
-    applyEffects(this.me, this.effects, dt, SPEED);
+    applyEffects(this.me, this.effects, dt, TUNING.speed);
     if (this.deadFor !== null) {
       this.deadFor += dt;
       if (this.deadFor >= RESPAWN_DELAY) this.respawn();
@@ -84,8 +94,11 @@ export class Game {
       Object.assign(this.me, throughDoor(this.level, door, this.me), { vx: 0, vy: 0 });
     }
     step(this.me, input, this.level, dt);
-    if (touches(this.me, this.level.lava, this.level)) {
+    // Holding the respawn key for a moment is a way out of anywhere you're stuck.
+    this.givingUp = canMove && this.keyboard.respawn ? this.givingUp + dt : 0;
+    if (touches(this.me, this.level.lava, this.level) || this.givingUp >= GIVE_UP_HOLD) {
       this.deadFor = 0;
+      this.givingUp = 0;
       return [];
     }
     const touched = powerups.filter((p) => !this.grabbed.has(p.id) && touchesPowerup(this.me, p));
