@@ -1,7 +1,14 @@
 import { expect, test } from "bun:test";
 import { parseLevel, type TiledMap } from "../src/shared/level.ts";
-import { newBody } from "../src/shared/physics.ts";
-import { atFlag, doorAt, throughDoor } from "../src/shared/rules.ts";
+import { newBody, SPEED } from "../src/shared/physics.ts";
+import {
+  type ActiveEffect,
+  applyEffects,
+  atFlag,
+  doorAt,
+  EFFECTS,
+  throughDoor,
+} from "../src/shared/rules.ts";
 
 const castle = parseLevel((await Bun.file("assets/levels/castle.tmj").json()) as TiledMap);
 
@@ -25,4 +32,27 @@ test("going through a door comes out of the one it links to", () => {
   expect(doorAt(castle, body)).toBe(door2);
 
   expect(doorAt(castle, newBody({ x: door1.x + 40, y: door1.y }))).toBeUndefined();
+});
+
+test("power-up effects stack, wear off and freeze", () => {
+  const body = newBody({ x: 0, y: 0 });
+  const effects: ActiveEffect[] = [
+    { kind: "slow", secondsLeft: 10 },
+    { kind: "slow", secondsLeft: 2 },
+    { kind: "heavy", secondsLeft: 10 },
+  ];
+  applyEffects(body, effects, 0, SPEED);
+  expect(body).toMatchObject({ speed: SPEED / 4, gravity: 2, frozen: false });
+
+  applyEffects(body, effects, 3, SPEED);
+  expect(effects).toHaveLength(2);
+  expect(body).toMatchObject({ speed: SPEED / 2, gravity: 2 });
+
+  effects.push({ kind: "freeze", secondsLeft: EFFECTS.freeze.seconds });
+  applyEffects(body, effects, 0, SPEED);
+  expect(body.frozen).toBe(true);
+
+  applyEffects(body, effects, 10, SPEED);
+  expect(effects).toHaveLength(0);
+  expect(body).toMatchObject({ speed: SPEED, gravity: 1, frozen: false });
 });

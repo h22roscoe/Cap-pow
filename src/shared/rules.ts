@@ -30,3 +30,69 @@ export function throughDoor(level: Level, door: Door, body: Body): Point {
   const other = level.doors.find((d) => d.id === door.link) ?? door;
   return { x: other.x, y: other.y + level.tileSize / 2 - body.h / 2 };
 }
+
+// ----- Power-ups -----
+
+export type PowerupKind = "slow" | "fast" | "heavy" | "light" | "freeze" | "flagMove";
+
+// What each power-up does to everyone except the player who grabbed it, and for how long.
+// Flag move has no effect on players: it moves the flag.
+export const EFFECTS = {
+  slow: { seconds: 10, speed: 1 / 2, gravity: 1 },
+  fast: { seconds: 5, speed: 4, gravity: 1 },
+  heavy: { seconds: 10, speed: 1, gravity: 2 },
+  light: { seconds: 5, speed: 1, gravity: 1 / 3 },
+  freeze: { seconds: 5, speed: 1, gravity: 1 },
+} as const;
+export type EffectKind = keyof typeof EFFECTS;
+
+// Flag move is three times as likely as each of the others, as in 2016.
+export const POWERUP_DRAW: readonly PowerupKind[] = [
+  "fast",
+  "slow",
+  "freeze",
+  "light",
+  "heavy",
+  "flagMove",
+  "flagMove",
+  "flagMove",
+];
+export const MAX_POWERUPS = 5;
+// A new power-up appears between 5 and 20 seconds after the last.
+export const POWERUP_DELAY = { min: 5, max: 20 };
+// The flag moves on its own this often, in seconds.
+export const FLAG_MOVE_EVERY = 15;
+// Power-ups are 20 pixels square.
+export const POWERUP_SIZE = 20;
+
+export function touchesPowerup(body: Body, powerup: Point) {
+  return (
+    Math.abs(body.x - powerup.x) < (POWERUP_SIZE + body.w) / 2 &&
+    Math.abs(body.y - powerup.y) < (POWERUP_SIZE + body.h) / 2
+  );
+}
+
+export type ActiveEffect = { kind: EffectKind; secondsLeft: number };
+
+// Count down the effects on a player and set their speed, gravity and freeze from what's left.
+// Effects stack: two Slows make you a quarter of the speed.
+export function applyEffects(body: Body, effects: ActiveEffect[], dt: number, baseSpeed: number) {
+  for (const e of effects) e.secondsLeft -= dt;
+  const live = effects.filter((e) => e.secondsLeft > 0);
+  effects.splice(0, effects.length, ...live);
+  body.speed = baseSpeed;
+  body.gravity = 1;
+  body.frozen = false;
+  for (const e of live) {
+    body.speed *= EFFECTS[e.kind].speed;
+    body.gravity *= EFFECTS[e.kind].gravity;
+    if (e.kind === "freeze") body.frozen = true;
+  }
+}
+
+// ----- Matches -----
+
+export const MAX_PLAYERS = 4;
+export const TARGETS = [30, 60, 100] as const;
+export const DEFAULT_TARGET = 60;
+export const COUNTDOWN = 5;
