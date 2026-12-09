@@ -10,7 +10,6 @@ import type {
   RoomState,
   ServerMessage,
 } from "../shared/protocol.ts";
-import { RESPAWN_DELAY } from "../shared/rules.ts";
 import { $, avatar, h, savedName, saveName } from "./common.ts";
 import { type Figure, Game, slotColour } from "./game.ts";
 import { Keyboard } from "./input.ts";
@@ -293,12 +292,7 @@ function frame(now: number) {
   }
 
   game.draw(room.flag, room.powerups, others(now), myInfo()?.name);
-  $("status").textContent =
-    game.deadFor !== null
-      ? `Lava! Back in ${Math.ceil(RESPAWN_DELAY - game.deadFor)}`
-      : now < flashUntil
-        ? flashText
-        : "";
+  $("status").textContent = game.status || (now < flashUntil ? flashText : "");
 }
 requestAnimationFrame(frame);
 
