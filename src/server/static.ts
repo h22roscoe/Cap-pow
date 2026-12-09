@@ -3,10 +3,7 @@ import { join, normalize, sep } from "node:path";
 const root = join(import.meta.dir, "..", "..");
 
 // Each URL prefix maps to a folder in the repo.
-const mounts: [prefix: string, dir: string][] = [
-  ["/assets/", join(root, "assets")],
-  ["/", join(root, "public")],
-];
+const mounts: [prefix: string, dir: string][] = [["/assets/", join(root, "assets")]];
 
 // The file a request path should serve, or null if it is outside every mount.
 export function resolveStatic(pathname: string): string | null {

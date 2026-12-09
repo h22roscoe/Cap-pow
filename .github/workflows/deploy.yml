@@ -42,7 +42,7 @@ jobs:
           EVENT: ${{ github.event_name }}
           BEFORE: ${{ github.event.before }}
         run: |
-          app='^(src/|public/|assets/|package\.json$|bun\.lock$|Dockerfile$|\.dockerignore$|fly\.toml$|\.github/workflows/deploy\.yml$)'
+          app='^(src/|assets/|package\.json$|bun\.lock$|Dockerfile$|\.dockerignore$|fly\.toml$|\.github/workflows/deploy\.yml$)'
           if [ "$EVENT" != "push" ]; then
             echo "Run by hand: deploying."
             echo "app=true" >> "$GITHUB_OUTPUT"
