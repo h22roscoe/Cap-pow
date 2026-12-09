@@ -1,0 +1,3 @@
+[test]
+# The Playwright tests in e2e/ run under Node, not bun test.
+root = "test"

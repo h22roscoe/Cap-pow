@@ -21,7 +21,7 @@ export type Body = Point & {
   h: number;
   speed: number;
   gravity: number; // multiplier, changed by the Heavy and Light power-ups
-  frozen: boolean;
+  frozen: boolean; // the Freeze power-up: no moving, no falling
   // Seconds left in which the body still counts as standing: a little grace after leaving a ledge.
   landed: number;
   jumping: boolean;
@@ -48,8 +48,15 @@ export function newBody(at: Point): Body {
 
 // One step: move and collide, then read the controls for the next step.
 export function step(body: Body, input: Input, level: Level, dt = STEP) {
+  // Frozen players stay put, even in mid air.
+  if (body.frozen) {
+    body.vx = 0;
+    body.vy = 0;
+    body.collisions = [];
+    return;
+  }
   move(body, level, dt);
-  controls(body, body.frozen ? { left: false, right: false, jump: false } : input, dt);
+  controls(body, input, dt);
   body.collisions = [];
 }
 

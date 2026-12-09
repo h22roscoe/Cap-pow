@@ -1,0 +1,522 @@
+/* Cap-pow: dungeon greys, with the orange from the flag. */
+
+:root {
+  color-scheme: light dark;
+  --bg: #f3f2f0;
+  --surface: #ffffff;
+  --surface-2: #ecebe8;
+  --text: #2a2826;
+  --muted: #6d6964;
+  --border: #e0ddd8;
+  --accent: #d9661c;
+  --accent-text: #ffffff;
+  --ok: #2f8a5b;
+  --shadow: 0 1px 2px rgba(42, 40, 38, 0.06), 0 8px 24px rgba(42, 40, 38, 0.08);
+  --radius: 14px;
+  --font: system-ui, -apple-system, "Segoe UI", Roboto, Ubuntu, sans-serif;
+  --mono: ui-monospace, "SF Mono", "JetBrains Mono", Menlo, monospace;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #161514;
+    --surface: #211f1d;
+    --surface-2: #2c2926;
+    --text: #efebe6;
+    --muted: #a9a29a;
+    --border: #36322e;
+    --accent: #f08a3c;
+    --accent-text: #1b1917;
+    --ok: #5fcf95;
+    --shadow: 0 1px 2px rgba(0, 0, 0, 0.3), 0 8px 24px rgba(0, 0, 0, 0.35);
+  }
+}
+
+* {
+  box-sizing: border-box;
+}
+html,
+body {
+  height: 100%;
+}
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--text);
+  font: 16px / 1.5 var(--font);
+  -webkit-font-smoothing: antialiased;
+}
+a {
+  color: var(--accent);
+}
+h1,
+h2,
+h3 {
+  line-height: 1.2;
+  margin: 0;
+}
+[hidden] {
+  /* biome-ignore lint/complexity/noImportantStyles: hidden must win over any display rule */
+  display: none !important;
+}
+
+/* ----- Frame ----- */
+.page {
+  min-height: 100%;
+  display: flex;
+  flex-direction: column;
+}
+.topbar {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+  padding: 0.75rem clamp(1rem, 3vw, 2rem);
+  border-bottom: 1px solid var(--border);
+  background: var(--surface);
+}
+.brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  font-weight: 800;
+  font-size: 1.15rem;
+  letter-spacing: -0.02em;
+  color: var(--text);
+  text-decoration: none;
+}
+.brand img {
+  width: 24px;
+  height: 24px;
+  image-rendering: pixelated;
+}
+.topbar .spacer {
+  flex: 1;
+}
+.topbar .room-title {
+  font-weight: 700;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+main {
+  flex: 1;
+  width: 100%;
+  max-width: 1100px;
+  margin: 0 auto;
+  padding: clamp(1rem, 3vw, 2rem);
+}
+.footer {
+  padding: 1rem clamp(1rem, 3vw, 2rem);
+  color: var(--muted);
+  font-size: 0.875rem;
+  border-top: 1px solid var(--border);
+  display: flex;
+  gap: 1rem;
+  flex-wrap: wrap;
+  justify-content: space-between;
+}
+
+/* ----- Controls ----- */
+.btn {
+  appearance: none;
+  border: 1px solid transparent;
+  border-radius: 10px;
+  padding: 0.6rem 1.1rem;
+  font: inherit;
+  font-weight: 650;
+  cursor: pointer;
+  text-decoration: none;
+  text-align: center;
+  display: inline-block;
+  background: var(--accent);
+  color: var(--accent-text);
+  transition:
+    filter 0.15s,
+    transform 0.05s;
+}
+.btn:hover {
+  filter: brightness(1.08);
+}
+.btn:active {
+  transform: translateY(1px);
+}
+.btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+  filter: none;
+}
+.btn-quiet {
+  background: transparent;
+  color: var(--text);
+  border-color: var(--border);
+}
+.btn-big {
+  padding: 0.8rem 1.4rem;
+  font-size: 1.05rem;
+  width: 100%;
+}
+.input {
+  font: inherit;
+  padding: 0.6rem 0.8rem;
+  border-radius: 10px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--text);
+  min-width: 0;
+}
+.btn:focus-visible,
+.input:focus-visible {
+  outline: 3px solid color-mix(in srgb, var(--accent) 45%, transparent);
+  outline-offset: 2px;
+}
+.field {
+  display: grid;
+  gap: 0.35rem;
+  font-size: 0.875rem;
+  font-weight: 600;
+  color: var(--muted);
+}
+.targets {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 0.5rem;
+}
+.targets label {
+  display: grid;
+  place-items: center;
+  padding: 0.5rem;
+  border-radius: 10px;
+  border: 1px solid var(--border);
+  font-weight: 700;
+  color: var(--text);
+  cursor: pointer;
+}
+.targets input {
+  position: absolute;
+  opacity: 0;
+  pointer-events: none;
+}
+.targets label:has(input:checked) {
+  border-color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 14%, transparent);
+}
+.targets label:has(input:focus-visible) {
+  outline: 3px solid color-mix(in srgb, var(--accent) 45%, transparent);
+}
+
+/* ----- Cards ----- */
+.card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow);
+  padding: 1.25rem;
+}
+.card h2 {
+  font-size: 1rem;
+  margin-bottom: 0.75rem;
+}
+.muted {
+  color: var(--muted);
+}
+.pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0.15rem 0.6rem;
+  border-radius: 999px;
+  font-size: 0.8rem;
+  font-weight: 650;
+  background: var(--surface-2);
+  color: var(--muted);
+}
+.pill.live {
+  color: var(--accent);
+}
+.pill.live::before {
+  content: "";
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: currentColor;
+}
+kbd {
+  font: 600 0.8rem var(--mono);
+  padding: 0.1rem 0.4rem;
+  border-radius: 6px;
+  border: 1px solid var(--border);
+  border-bottom-width: 2px;
+  background: var(--surface-2);
+}
+.stack {
+  display: grid;
+  gap: 0.9rem;
+}
+
+/* A player's sprite, cut from the sprite sheet. */
+.avatar {
+  width: 17px;
+  height: 21px;
+  flex: none;
+  background: url("../../assets/images/sprites.png") no-repeat;
+  image-rendering: pixelated;
+  zoom: 1.5;
+}
+
+/* ----- Lobby ----- */
+.hero {
+  display: grid;
+  grid-template-columns: 1.2fr 1fr;
+  gap: 2rem;
+  align-items: center;
+  margin-bottom: 2rem;
+}
+.hero h1 {
+  font-size: clamp(2.2rem, 5.5vw, 3.4rem);
+  font-weight: 850;
+  letter-spacing: -0.04em;
+}
+.hero h1 span {
+  color: var(--accent);
+}
+.hero p {
+  font-size: 1.15rem;
+  color: var(--muted);
+  max-width: 32rem;
+  margin: 0.75rem 0 0;
+}
+.hero-art {
+  width: 100%;
+  height: auto;
+  border-radius: var(--radius);
+  background: #fff;
+  box-shadow: var(--shadow);
+}
+.lobby {
+  display: grid;
+  grid-template-columns: 320px 1fr;
+  gap: 1.5rem;
+  align-items: start;
+}
+.rooms-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  margin-bottom: 0.75rem;
+}
+.rooms {
+  display: grid;
+  gap: 0.75rem;
+  grid-template-columns: repeat(auto-fill, minmax(230px, 1fr));
+}
+.room-card {
+  display: grid;
+  gap: 0.6rem;
+}
+.room-card h3 {
+  font-size: 1.05rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.room-card .meta {
+  display: flex;
+  gap: 0.5rem;
+  align-items: center;
+  flex-wrap: wrap;
+  font-size: 0.875rem;
+}
+.empty {
+  padding: 2rem;
+  text-align: center;
+  border: 2px dashed var(--border);
+  border-radius: var(--radius);
+  color: var(--muted);
+}
+
+/* ----- Room, before the game ----- */
+.waiting {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 320px;
+  gap: 1.25rem;
+  align-items: start;
+}
+.players {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 0.6rem;
+}
+.player {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+}
+.player .name {
+  font-weight: 650;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  flex: 1;
+}
+.player .note {
+  color: var(--muted);
+  font-weight: 500;
+  font-size: 0.85rem;
+}
+.how {
+  margin: 0;
+  padding-left: 1.1rem;
+  display: grid;
+  gap: 0.35rem;
+  color: var(--muted);
+  font-size: 0.925rem;
+}
+.share {
+  display: flex;
+  gap: 0.5rem;
+}
+.share .input {
+  flex: 1;
+  font-size: 0.85rem;
+}
+.join-card {
+  max-width: 420px;
+  margin: 3rem auto;
+}
+
+/* ----- Room, in the game: the level fills the window ----- */
+.playfield {
+  position: fixed;
+  inset: 0;
+  background: #111;
+}
+.playfield canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  image-rendering: pixelated;
+}
+.scoreboard {
+  position: absolute;
+  top: 12px;
+  right: 12px;
+  min-width: 190px;
+  padding: 0.6rem 0.8rem;
+  border-radius: 12px;
+  background: rgba(20, 18, 16, 0.72);
+  color: #f3efe9;
+  font-size: 0.9rem;
+  backdrop-filter: blur(4px);
+}
+.scoreboard .target {
+  color: #c9c1b6;
+  font-size: 0.8rem;
+  margin-bottom: 0.35rem;
+}
+.scoreboard ol {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 0.3rem;
+}
+.scoreboard li {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  align-items: center;
+  gap: 0.5rem;
+}
+.scoreboard .avatar {
+  zoom: 1;
+}
+.scoreboard .points {
+  font: 700 0.95rem var(--mono);
+}
+.scoreboard .bar {
+  grid-column: 2 / 4;
+  height: 3px;
+  border-radius: 3px;
+  background: rgba(255, 255, 255, 0.15);
+  overflow: hidden;
+  margin-top: -0.15rem;
+}
+.scoreboard .bar span {
+  display: block;
+  height: 100%;
+  transition: width 0.3s;
+}
+.status {
+  position: absolute;
+  top: 14px;
+  left: 16px;
+  color: #fff;
+  font-weight: 650;
+  text-shadow: 0 1px 3px #000;
+}
+.overlay {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  text-align: center;
+  padding: 1.5rem;
+  color: #f7f3ee;
+  pointer-events: none;
+}
+.overlay.dim {
+  background: rgba(12, 10, 8, 0.55);
+}
+.overlay .big {
+  font-size: clamp(4rem, 14vw, 8rem);
+  font-weight: 850;
+  line-height: 1;
+  text-shadow: 0 4px 16px rgba(0, 0, 0, 0.5);
+}
+.overlay .title {
+  font-size: clamp(1.6rem, 5vw, 2.6rem);
+  font-weight: 800;
+  letter-spacing: -0.02em;
+}
+.overlay .sub {
+  color: #ddd5ca;
+  margin-top: 0.5rem;
+}
+.overlay .actions {
+  display: flex;
+  gap: 0.75rem;
+  justify-content: center;
+  margin-top: 1.25rem;
+  pointer-events: auto;
+}
+.overlay .actions .btn-quiet {
+  color: #f7f3ee;
+  border-color: rgba(255, 255, 255, 0.35);
+}
+.help {
+  position: absolute;
+  bottom: 8px;
+  left: 16px;
+  margin: 0;
+  font-size: 0.85rem;
+  color: #fff;
+  opacity: 0.85;
+  text-shadow: 0 1px 2px #000;
+}
+.help kbd {
+  color: #fff;
+  background: rgba(255, 255, 255, 0.12);
+  border-color: rgba(255, 255, 255, 0.35);
+}
+
+@media (max-width: 900px) {
+  .hero,
+  .lobby,
+  .waiting {
+    grid-template-columns: 1fr;
+  }
+  .hero-art {
+    display: none;
+  }
+}

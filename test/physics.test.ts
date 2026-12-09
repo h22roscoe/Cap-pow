@@ -159,13 +159,17 @@ test("touching lava", () => {
   expect(touches(body, pit.lava, pit)).toBe(true);
 });
 
-test("a frozen body ignores the controls", () => {
-  const body = newBody(at(4, 4));
-  run(body, room, still, 60);
+test("a frozen body stays put, even in mid air", () => {
+  const body = newBody(at(4, 1));
+  run(body, room, still, 5);
   body.frozen = true;
-  const x = body.x;
+  const { x, y } = body;
   run(body, room, { left: false, right: true, jump: true }, 30);
-  expect(body.x).toBe(x);
+  expect(body.x).toBeCloseTo(x, 0);
+  expect(body.y).toBeCloseTo(y, 0);
+  body.frozen = false;
+  run(body, room, still, 120);
+  expect(body.y).toBeGreaterThan(y + SIZE);
 });
 
 test("on the castle level, every player lands where they start", async () => {

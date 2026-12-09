@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Cap-pow! · capture the flag with power-ups</title>
+    <meta
+      name="description"
+      content="A capture-the-flag platformer for up to four players, in your browser. Stand on the flag on your own to score."
+    />
+    <link rel="icon" href="../../assets/favicons/favicon-32x32.png" />
+    <link rel="apple-touch-icon" href="../../assets/favicons/apple-touch-icon.png" />
+    <link rel="stylesheet" href="./app.css" />
+  </head>
+  <body>
+    <div class="page">
+      <header class="topbar">
+        <a class="brand" href="/"><img src="../../assets/favicons/favicon-32x32.png" alt="" />Cap-pow!</a>
+        <div class="spacer"></div>
+        <a href="https://github.com/h22roscoe/Cap-pow">GitHub</a>
+      </header>
+
+      <main>
+        <section class="hero">
+          <div>
+            <h1>Capture the flag, <span>with power-ups</span></h1>
+            <p>
+              Stand on the flag on your own to score a point a second. Grab a power-up to slow down,
+              speed up, freeze or move the flag on everyone else.
+            </p>
+          </div>
+          <img class="hero-art" src="../../assets/images/logo.png" alt="Cap-pow!" width="447" height="273" />
+        </section>
+
+        <section class="lobby">
+          <form id="create" class="card stack">
+            <h2>Start a room</h2>
+            <label class="field"
+              >Your name
+              <input id="name" class="input" maxlength="20" autocomplete="nickname" placeholder="Guest" />
+            </label>
+            <div class="field">
+              <span class="field-label">Points to win</span>
+              <div class="targets">
+                <label><input type="radio" name="target" value="30" />30</label>
+                <label><input type="radio" name="target" value="60" checked />60</label>
+                <label><input type="radio" name="target" value="100" />100</label>
+              </div>
+            </div>
+            <button class="btn btn-big" type="submit">Create room</button>
+            <p id="error" class="muted" role="alert" hidden></p>
+          </form>
+
+          <div>
+            <div class="rooms-head">
+              <h2>Rooms</h2>
+              <span id="roomCount" class="muted"></span>
+            </div>
+            <div id="rooms" class="rooms"></div>
+          </div>
+        </section>
+      </main>
+
+      <footer class="footer">
+        <span
+          >Up to four players. Move with <kbd>←</kbd> <kbd>→</kbd>, jump with <kbd>↑</kbd>.
+          <a href="/play">Practise on your own</a></span
+        >
+        <span>Made in 2016 for the WebApps course at Imperial · <a href="https://github.com/h22roscoe/Cap-pow">source</a></span>
+      </footer>
+    </div>
+    <script type="module" src="./lobby.ts"></script>
+  </body>
+</html>

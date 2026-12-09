@@ -1,47 +1,28 @@
-// Single player: run around the castle and score at the flag. Multiplayer comes next.
+// Practice on your own: run around the castle and score at the flag.
 
-import { type Level, parseLevel, type TiledMap } from "../shared/level.ts";
-import { type Body, newBody, STEP, step, touches } from "../shared/physics.ts";
-import { atFlag, doorAt, RESPAWN_DELAY, throughDoor } from "../shared/rules.ts";
+import { parseLevel, type TiledMap } from "../shared/level.ts";
+import { STEP } from "../shared/physics.ts";
+import { atFlag, RESPAWN_DELAY } from "../shared/rules.ts";
+import { Game } from "./game.ts";
 import { Keyboard } from "./input.ts";
-import { drawSprite, loadSprites, type Sprites } from "./sprites.ts";
+import { loadSprites } from "./sprites.ts";
 import { View } from "./view.ts";
 
 const level = parseLevel((await (await fetch("/assets/levels/castle.tmj")).json()) as TiledMap);
 const sprites = await loadSprites();
-const canvas = document.getElementById("game") as HTMLCanvasElement;
-const view = await View.create(canvas, level);
-const keyboard = new Keyboard();
+const view = await View.create(document.getElementById("game") as HTMLCanvasElement, level);
+const game = new Game(level, view, sprites, new Keyboard());
 const scoreText = document.getElementById("score") as HTMLElement;
 const message = document.getElementById("message") as HTMLElement;
 
 const flag = level.flagSpots[0] ?? { x: 0, y: 0 };
-const player = newBody(level.spawns[0] ?? { x: 0, y: 0 });
-let deadFor: number | null = null; // seconds since falling in lava, or null when alive
 let score = 0;
 let flagTime = 0;
 
 function update(dt: number) {
-  if (deadFor !== null) {
-    deadFor += dt;
-    if (deadFor >= RESPAWN_DELAY) respawn();
-    return;
-  }
-
-  const door = doorAt(level, player);
-  if (keyboard.takeDoorPress() && door) {
-    Object.assign(player, throughDoor(level, door, player), { vx: 0, vy: 0 });
-  }
-
-  step(player, keyboard.input, level, dt);
-
-  if (touches(player, level.lava, level)) {
-    deadFor = 0;
-    return;
-  }
-
+  game.update(dt, true);
   // A point for every second at the flag.
-  if (atFlag(player, flag)) {
+  if (!game.dead && atFlag(game.me, flag)) {
     flagTime += dt;
     if (flagTime >= 1) {
       flagTime -= 1;
@@ -50,28 +31,11 @@ function update(dt: number) {
   }
 }
 
-function respawn() {
-  const spawns = level.spawns;
-  const at = spawns[Math.floor(Math.random() * spawns.length)] ?? player;
-  Object.assign(player, newBody(at));
-  deadFor = null;
-}
-
-function draw(level: Level, sprites: Sprites, player: Body) {
-  view.follow(player);
-  view.begin();
-  view.drawLevel();
-  const { ctx } = view;
-  for (const door of level.doors)
-    if (sprites.original) drawSprite(ctx, sprites.original, door.x, door.y);
-  if (sprites.flag) drawSprite(ctx, sprites.flag, flag.x, flag.y);
-  if (deadFor === null && sprites.player0) {
-    drawSprite(ctx, sprites.player0, player.x, player.y, player.facing === "left");
-  }
-
+function draw() {
+  game.draw(flag, [], []);
   scoreText.textContent = String(score);
   message.textContent =
-    deadFor === null ? "" : `Lava! Back in ${Math.ceil(RESPAWN_DELAY - deadFor)}`;
+    game.deadFor === null ? "" : `Lava! Back in ${Math.ceil(RESPAWN_DELAY - game.deadFor)}`;
 }
 
 // Fixed physics steps, however fast the screen refreshes.
@@ -84,7 +48,7 @@ function frame(now: number) {
     update(STEP);
     behind -= STEP;
   }
-  draw(level, sprites, player);
+  draw();
   requestAnimationFrame(frame);
 }
 requestAnimationFrame(frame);

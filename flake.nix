@@ -9,7 +9,10 @@
       forAll = f: nixpkgs.lib.genAttrs systems (s: f nixpkgs.legacyPackages.${s});
     in {
       devShells = forAll (pkgs: {
-        default = pkgs.mkShell { packages = [ pkgs.bun ]; };
+        default = pkgs.mkShell {
+          # Node runs the Playwright tests in e2e/.
+          packages = [ pkgs.bun pkgs.nodejs_24 ];
+        };
       });
     };
 }
