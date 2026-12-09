@@ -1,7 +1,7 @@
 // Messages between the browser and the server, sent as JSON over a WebSocket per player.
 
 import type { Point } from "./level.ts";
-import type { EffectKind, HitKind, PowerupKind } from "./rules.ts";
+import type { EffectKind, HitKind, Mode, PowerupKind } from "./rules.ts";
 
 export type Phase = "waiting" | "countdown" | "playing" | "over";
 
@@ -19,11 +19,14 @@ export type RoomState = {
   id: string;
   name: string;
   target: number;
+  mode: Mode;
   phase: Phase;
   host: number; // the player who can start the game
   players: PlayerInfo[];
   countdown: number; // seconds left, during the countdown
-  flag: Point;
+  flag: Point; // where the flag stands when nobody is carrying it
+  carrier: number | null; // who has the flag, when carrying the flag
+  nextFlag: Point | null; // where the flag goes next, in king of the hill, shortly before it moves
   powerups: Powerup[];
   winner: number | null;
 };
@@ -33,6 +36,7 @@ export type RoomSummary = {
   id: string;
   name: string;
   target: number;
+  mode: Mode;
   phase: Phase;
   players: number;
 };

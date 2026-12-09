@@ -1,6 +1,7 @@
 // A room: wait for players, then play. The server runs the game; this page moves your player,
 // reports where you are, and draws everyone.
 
+import type { Point } from "../shared/level.ts";
 import { parseLevel, type TiledMap } from "../shared/level.ts";
 import { STEP } from "../shared/physics.ts";
 import type {
@@ -10,6 +11,7 @@ import type {
   RoomState,
   ServerMessage,
 } from "../shared/protocol.ts";
+import { MODES } from "../shared/rules.ts";
 import { $, avatar, h, savedName, saveName } from "./common.ts";
 import { type Figure, Game, slotColour } from "./game.ts";
 import { Keyboard } from "./input.ts";
@@ -167,6 +169,7 @@ function setRoom(next: RoomState) {
     tracks.clear();
   }
   for (const id of tracks.keys()) if (!next.players.some((p) => p.id === id)) tracks.delete(id);
+  game.carrying = next.carrier === me && next.phase === "playing";
 
   if (inGame) renderGameUi(next);
   else renderWaiting(next);
@@ -189,6 +192,7 @@ function renderWaiting(r: RoomState) {
   $("start").hidden = !host;
   $("waitingFor").hidden = host;
   $("waitingFor").textContent = `Waiting for ${nameOf(r.host)} to start the game.`;
+  $("modeRule").textContent = `${MODES[r.mode].name}: ${MODES[r.mode].rule}`;
   $("targetRule").textContent = `First to ${r.target} points wins.`;
 }
 
@@ -202,7 +206,10 @@ function renderGameUi(r: RoomState) {
       bar.style.background = slotColour(p.slot);
       return h("li", {}, [
         avatar(p.slot),
-        h("span", {}, p.id === me ? `${p.name} (you)` : p.name),
+        h("span", {}, [
+          p.id === me ? `${p.name} (you)` : p.name,
+          p.id === r.carrier ? h("span", { class: "pill" }, "flag") : null,
+        ]),
         h("span", { class: "points" }, String(p.score)),
         h("span", { class: "bar" }, bar),
       ]);
@@ -216,7 +223,7 @@ function renderGameUi(r: RoomState) {
     overlay.replaceChildren(
       h("div", {}, [
         h("div", { class: "big" }, String(r.countdown)),
-        h("div", { class: "sub" }, "Get to the flag and stay there on your own."),
+        h("div", { class: "sub" }, COUNTDOWN_HINTS[r.mode]),
       ]),
     );
   } else if (r.phase === "over") {
@@ -246,6 +253,12 @@ function renderGameUi(r: RoomState) {
   }
 }
 
+const COUNTDOWN_HINTS = {
+  carry: "Grab the flag and keep it away from the others.",
+  hill: "Get to the flag. Share it if you must.",
+  classic: "Get to the flag and stay there on your own.",
+};
+
 let flashText = "";
 let flashUntil = 0;
 function flash(text: string) {
@@ -269,6 +282,23 @@ function others(now: number): Figure[] {
     out.push({ id, x, y, left, dead, stunned, slot: info.slot, name: info.name });
   }
   return out;
+}
+
+// Where to draw the flag: where it stands, or over whoever is carrying it.
+function flagAt(r: RoomState, figures: Figure[]): Point | null {
+  if (r.carrier === null || r.phase !== "playing") return r.flag;
+  const carrier =
+    r.carrier === me ? (game.dead ? null : game.me) : figures.find((f) => f.id === r.carrier);
+  return carrier && !("dead" in carrier && carrier.dead)
+    ? { x: carrier.x + 4, y: carrier.y - 20 }
+    : null;
+}
+
+function carrierText(r: RoomState) {
+  if (r.carrier === null || r.phase !== "playing") return "";
+  return r.carrier === me
+    ? "You have the flag! Keep it away from the others."
+    : `${nameOf(r.carrier)} has the flag`;
 }
 
 function sendPosition() {
@@ -305,8 +335,8 @@ function frame(now: number) {
   sinceSent += dt;
   if (sinceSent >= UPDATE_EVERY / 1000) sendPosition();
 
-  game.draw(room.flag, room.powerups, figures, myInfo()?.name);
-  $("status").textContent = game.status || (now < flashUntil ? flashText : "");
+  game.draw(flagAt(room, figures), room.powerups, figures, myInfo()?.name, room.nextFlag);
+  $("status").textContent = game.status || (now < flashUntil ? flashText : "") || carrierText(room);
 }
 requestAnimationFrame(frame);
 

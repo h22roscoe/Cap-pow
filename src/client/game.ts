@@ -7,6 +7,7 @@ import type { Powerup } from "../shared/protocol.ts";
 import {
   type ActiveEffect,
   applyEffects,
+  CARRY_SPEED,
   doorAt,
   EFFECTS,
   type EffectKind,
@@ -56,6 +57,7 @@ export class Game {
   readonly me: Body;
   deadFor: number | null = null; // seconds since dying, or null when alive
   givingUp = 0; // seconds the respawn key has been held
+  carrying = false; // you have the flag, which slows you down
   readonly effects: ActiveEffect[] = [];
   private grabbed = new Set<number>(); // power-ups already reported, so each is sent once
   private stompedAt = new Map<number, number>(); // player id to the time you last landed on them
@@ -121,7 +123,7 @@ export class Game {
     this.time += dt;
     this.shoveIn -= dt;
     this.shovingFor -= dt;
-    applyEffects(this.me, this.effects, dt, TUNING.speed);
+    applyEffects(this.me, this.effects, dt, TUNING.speed * (this.carrying ? CARRY_SPEED : 1));
     if (this.deadFor !== null) {
       this.deadFor += dt;
       if (this.deadFor >= RESPAWN_DELAY) this.respawn();
@@ -178,7 +180,15 @@ export class Game {
     this.deadFor = null;
   }
 
-  draw(flag: Point, powerups: Powerup[], others: Figure[], myName?: string) {
+  // Draw everything. The flag is drawn where it is, or over its carrier; ghost is where it's
+  // going next, if known.
+  draw(
+    flag: Point | null,
+    powerups: Powerup[],
+    others: Figure[],
+    myName?: string,
+    ghost: Point | null = null,
+  ) {
     const { view, sprites, level } = this;
     view.follow(this.me);
     view.begin();
@@ -191,7 +201,13 @@ export class Game {
       const sprite = sprites[POWERUP_SPRITES[p.kind]];
       if (sprite) drawSprite(ctx, sprite, p.x, p.y);
     }
-    if (sprites.flag) drawSprite(ctx, sprites.flag, flag.x, flag.y);
+    if (ghost && sprites.flag) {
+      ctx.globalAlpha = 0.6 + 0.25 * Math.sin(performance.now() / 120);
+      drawSprite(ctx, sprites.flag, ghost.x, ghost.y);
+      ctx.globalAlpha = 1;
+      this.label("next", ghost.x, ghost.y - 16, "#fff");
+    }
+    if (flag && sprites.flag) drawSprite(ctx, sprites.flag, flag.x, flag.y);
     for (const other of others) this.drawFigure(other);
     if (!this.dead) {
       this.drawFigure({
@@ -247,15 +263,19 @@ export class Game {
       ctx.fillStyle = "rgba(160, 220, 255, 0.45)";
       ctx.fillRect(Math.round(f.x - 10), Math.round(f.y - 12), 20, 24);
     }
-    if (!f.name) return;
+    if (f.name) this.label(f.name, f.x, f.y - 13, slotColour(f.slot));
+  }
+
+  private label(text: string, x: number, y: number, colour: string) {
+    const { ctx } = this.view;
     ctx.font = "600 7px system-ui, sans-serif";
     ctx.textAlign = "center";
     ctx.textBaseline = "bottom";
     ctx.lineWidth = 2;
     ctx.strokeStyle = "rgba(0, 0, 0, 0.7)";
-    ctx.strokeText(f.name, f.x, f.y - 13);
-    ctx.fillStyle = slotColour(f.slot);
-    ctx.fillText(f.name, f.x, f.y - 13);
+    ctx.strokeText(text, x, y);
+    ctx.fillStyle = colour;
+    ctx.fillText(text, x, y);
   }
 
   // Only your own freeze is known here.

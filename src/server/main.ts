@@ -3,7 +3,7 @@ import play from "../client/play.html";
 import roomPage from "../client/room.html";
 import { parseLevel, type TiledMap } from "../shared/level.ts";
 import { type ClientMessage, cleanName, type ServerMessage } from "../shared/protocol.ts";
-import { DEFAULT_TARGET, TARGETS } from "../shared/rules.ts";
+import { DEFAULT_MODE, DEFAULT_TARGET, isMode, TARGETS } from "../shared/rules.ts";
 import { Rooms } from "./rooms.ts";
 import { resolveStatic } from "./static.ts";
 
@@ -31,10 +31,11 @@ const server = Bun.serve({
     "/api/rooms": {
       GET: () => json(rooms.list()),
       POST: async (req) => {
-        const body = (await req.json().catch(() => ({}))) as { name?: unknown; target?: unknown };
+        const body = (await req.json().catch(() => ({}))) as Record<string, unknown>;
         const target = TARGETS.find((t) => t === body.target) ?? DEFAULT_TARGET;
+        const mode = isMode(body.mode) ? body.mode : DEFAULT_MODE;
         const name = cleanName(typeof body.name === "string" ? body.name : "");
-        const room = rooms.create(name === "Guest" ? "Guest's room" : name, target);
+        const room = rooms.create({ name: name === "Guest" ? "Guest's room" : name, target, mode });
         if (!room) return json({ error: "There are too many rooms open. Try again later." }, 503);
         return json({ id: room.id }, 201);
       },
