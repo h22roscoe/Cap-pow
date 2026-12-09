@@ -181,6 +181,10 @@ main {
   grid-template-columns: repeat(3, 1fr);
   gap: 0.5rem;
 }
+.choices {
+  display: grid;
+  gap: 0.5rem;
+}
 .targets label {
   display: grid;
   place-items: center;
@@ -191,16 +195,35 @@ main {
   color: var(--text);
   cursor: pointer;
 }
-.targets input {
+.choices label {
+  display: grid;
+  gap: 0.15rem;
+  padding: 0.55rem 0.75rem;
+  border-radius: 10px;
+  border: 1px solid var(--border);
+  cursor: pointer;
+}
+.choices strong {
+  color: var(--text);
+}
+.choices small {
+  color: var(--muted);
+  font-size: 0.8rem;
+  line-height: 1.35;
+}
+.targets input,
+.choices input {
   position: absolute;
   opacity: 0;
   pointer-events: none;
 }
-.targets label:has(input:checked) {
+.targets label:has(input:checked),
+.choices label:has(input:checked) {
   border-color: var(--accent);
   background: color-mix(in srgb, var(--accent) 14%, transparent);
 }
-.targets label:has(input:focus-visible) {
+.targets label:has(input:focus-visible),
+.choices label:has(input:focus-visible) {
   outline: 3px solid color-mix(in srgb, var(--accent) 45%, transparent);
 }
 

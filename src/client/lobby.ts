@@ -1,6 +1,16 @@
 import type { RoomSummary } from "../shared/protocol.ts";
-import { MAX_PLAYERS } from "../shared/rules.ts";
+import { DEFAULT_MODE, MAX_PLAYERS, MODES, type Mode } from "../shared/rules.ts";
 import { $, h, phaseLabel, roomUrl, savedName, saveName } from "./common.ts";
+
+$("modes").replaceChildren(
+  ...(Object.keys(MODES) as Mode[]).map((mode) =>
+    h("label", {}, [
+      h("input", { type: "radio", name: "mode", value: mode, checked: mode === DEFAULT_MODE }),
+      h("strong", {}, MODES[mode].name),
+      h("small", {}, MODES[mode].rule),
+    ]),
+  ),
+);
 
 const nameInput = $<HTMLInputElement>("name");
 nameInput.value = savedName();
@@ -24,7 +34,11 @@ $("create").addEventListener("submit", async (e) => {
     const res = await fetch("/api/rooms", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ name: `${name}'s room`, target: Number(form.get("target")) }),
+      body: JSON.stringify({
+        name: `${name}'s room`,
+        target: Number(form.get("target")),
+        mode: form.get("mode"),
+      }),
     });
     const data = (await res.json()) as { id?: string; error?: string };
     if (res.ok && data.id) enter(data.id);
@@ -51,7 +65,11 @@ function render(rooms: RoomSummary[]) {
         h("div", { class: "meta" }, [
           h("span", { class: playing ? "pill live" : "pill" }, phaseLabel(r.phase)),
           h("span", { class: "muted" }, `${r.players} / ${MAX_PLAYERS} players`),
-          h("span", { class: "muted" }, `first to ${r.target}`),
+          h(
+            "span",
+            { class: "muted" },
+            `${MODES[r.mode].name.toLowerCase()}, first to ${r.target}`,
+          ),
         ]),
         h(
           "button",
