@@ -13,7 +13,7 @@ The original code is kept at the [`v2016`](https://github.com/h22roscoe/Cap-pow/
 - Move with the arrow keys or WASD, and jump with <kbd>↑</kbd> or space. Press <kbd>↓</kbd> at a door to go through to the door it's linked to.
 - Jump while sliding down a wall to jump off it. If you're stuck, hold <kbd>R</kbd> to respawn.
 - Land on someone's head to stomp on them, or press <kbd>Z</kbd> or shift to shove whoever's in front of you. Either knocks them away and leaves them dazed for a moment: a second for a stomp, under half a second for a shove.
-- Rooms play to 30, 60 or 100 points. Whoever made the room starts the game.
+- Rooms play to 30, 60 or 100 points, on one of three maps: the castle we played in 2016, the mountain we never finished then, or the courtyard, a small new one. Whoever made the room starts the game.
 - Each room picks how you score:
   - **Carry the flag**: touch the flag to pick it up, and score a point a second while you carry it. It slows you down a little. Stomp on or shove the carrier to take it off them. If the carrier dies, the flag goes back to a random spot.
   - **King of the hill**: score at the flag, sharing the point with anyone else there. The flag moves every 15 seconds, and a ghost flag shows where it's going 4 seconds before. It tends to go far from whoever is winning.
@@ -37,7 +37,8 @@ The original code is kept at the [`v2016`](https://github.com/h22roscoe/Cap-pow/
 - `e2e`: a [Playwright](https://playwright.dev) test of two players making a room and playing.
 - `assets/images`: the tiles, player and power-up sprites, the flag, the level backgrounds and the logo.
 - `assets/sprites`: where each sprite sits in its image.
-- `assets/levels`: the levels, made in [Tiled](https://www.mapeditor.org). The castle is the one we played, and its Positions layer holds the start points, flag spots and power-up spots. The mountain was never finished.
+- `assets/levels`: the maps, in [Tiled](https://www.mapeditor.org)'s format. Each has a Positions layer holding its start points, flag spots and power-up spots. The courtyard is drawn as text in `assets/levels/text`; see below.
+- `scripts`: [`build-level.ts`](scripts/build-level.ts) turns a map drawn as text into a Tiled map, and [`reach.ts`](scripts/reach.ts) works out where a player can get to on a map.
 
 ## Running it
 
@@ -55,6 +56,19 @@ bun run e2e          # the browser test, in Firefox
 To try out movement numbers, open [/play?tune](http://localhost:8080/play?tune). It shows a panel for changing speed, jump height, gravity and the rest while you play.
 
 Without Nix, install [Bun](https://bun.sh) 1.4, and Node for the browser test. The first time, run `npx playwright install firefox`.
+
+## Making a map
+
+The quickest way is to draw it as text, like [`courtyard.txt`](assets/levels/text/courtyard.txt): `#` for walls, `/` and `\` for slopes, `-` for thin ledges, `~` for lava, `S`, `F` and `P` for start points, flag spots and power-up spots, and pairs of letters for doors. Then build it and check it:
+
+```sh
+bun scripts/build-level.ts courtyard   # writes assets/levels/courtyard.tmj
+bun scripts/reach.ts courtyard         # lists anywhere you can get stuck
+```
+
+`reach.ts` tries walking, jumps and wall jumps from everywhere you can stand, using the game's own physics. The tests run it on every map and fail if there's anywhere you can't get to every flag spot and power-up from. To add a map to the game, list it in `MAPS` in [`rules.ts`](src/shared/rules.ts).
+
+You can also edit a map in Tiled, but rebuilding it from text would undo that.
 
 ## Deploying
 
