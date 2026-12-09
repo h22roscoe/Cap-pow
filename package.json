@@ -6,10 +6,12 @@
     "dev": "bun --watch src/server/main.ts",
     "start": "bun src/server/main.ts",
     "check": "tsc --noEmit && biome check",
-    "fix": "biome check --write"
+    "fix": "biome check --write",
+    "e2e": "playwright test"
   },
   "devDependencies": {
     "@biomejs/biome": "^2.6.10",
+    "@playwright/test": "1.65.2",
     "@types/bun": "^1.4.5",
     "typescript": "^7.0.2"
   }
