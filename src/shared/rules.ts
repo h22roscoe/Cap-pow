@@ -145,6 +145,23 @@ export type Mode = keyof typeof MODES;
 export const DEFAULT_MODE: Mode = "carry";
 export const isMode = (m: unknown): m is Mode => typeof m === "string" && Object.hasOwn(MODES, m);
 
+// The maps a room can be played on. Each is assets/levels/<id>.tmj.
+export const MAPS = {
+  castle: {
+    name: "Castle",
+    about: "The big one we played in 2016, with doors between its floors.",
+  },
+  mountain: {
+    name: "Mountain",
+    about: "Snowy slopes and an igloo. Started in 2016, finished now.",
+  },
+  courtyard: { name: "Courtyard", about: "Small and quick to cross, with lava in the middle." },
+} as const;
+export type MapId = keyof typeof MAPS;
+export const DEFAULT_MAP: MapId = "castle";
+export const isMapId = (m: unknown): m is MapId => typeof m === "string" && Object.hasOwn(MAPS, m);
+export const levelUrl = (map: MapId) => `/assets/levels/${map}.tmj`;
+
 // Carrying the flag slows you down a little, so others can catch you.
 export const CARRY_SPEED = 0.85;
 // In king of the hill, the next flag spot shows this many seconds before the flag moves.

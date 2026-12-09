@@ -1,16 +1,31 @@
 import type { RoomSummary } from "../shared/protocol.ts";
-import { DEFAULT_MODE, MAX_PLAYERS, MODES, type Mode } from "../shared/rules.ts";
+import {
+  DEFAULT_MAP,
+  DEFAULT_MODE,
+  MAPS,
+  MAX_PLAYERS,
+  type MapId,
+  MODES,
+  type Mode,
+} from "../shared/rules.ts";
 import { $, h, phaseLabel, roomUrl, savedName, saveName } from "./common.ts";
 
-$("modes").replaceChildren(
-  ...(Object.keys(MODES) as Mode[]).map((mode) =>
+function choices<K extends string>(
+  name: string,
+  options: Record<K, { name: string }>,
+  about: (k: K) => string,
+  picked: K,
+) {
+  return (Object.keys(options) as K[]).map((k) =>
     h("label", {}, [
-      h("input", { type: "radio", name: "mode", value: mode, checked: mode === DEFAULT_MODE }),
-      h("strong", {}, MODES[mode].name),
-      h("small", {}, MODES[mode].rule),
+      h("input", { type: "radio", name, value: k, checked: k === picked }),
+      h("strong", {}, options[k].name),
+      h("small", {}, about(k)),
     ]),
-  ),
-);
+  );
+}
+$("maps").replaceChildren(...choices<MapId>("map", MAPS, (m) => MAPS[m].about, DEFAULT_MAP));
+$("modes").replaceChildren(...choices<Mode>("mode", MODES, (m) => MODES[m].rule, DEFAULT_MODE));
 
 const nameInput = $<HTMLInputElement>("name");
 nameInput.value = savedName();
@@ -38,6 +53,7 @@ $("create").addEventListener("submit", async (e) => {
         name: `${name}'s room`,
         target: Number(form.get("target")),
         mode: form.get("mode"),
+        map: form.get("map"),
       }),
     });
     const data = (await res.json()) as { id?: string; error?: string };
@@ -68,7 +84,7 @@ function render(rooms: RoomSummary[]) {
           h(
             "span",
             { class: "muted" },
-            `${MODES[r.mode].name.toLowerCase()}, first to ${r.target}`,
+            `${MAPS[r.map].name}, ${MODES[r.mode].name.toLowerCase()}, first to ${r.target}`,
           ),
         ]),
         h(

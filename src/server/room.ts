@@ -24,6 +24,7 @@ import {
   type HitKind,
   MAX_PLAYERS,
   MAX_POWERUPS,
+  type MapId,
   type Mode,
   POWERUP_DELAY,
   POWERUP_DRAW,
@@ -46,7 +47,7 @@ type Player = PlayerInfo & {
   share: number; // part of a point earned so far, in king of the hill
 };
 
-export type RoomSettings = { name: string; target: number; mode: Mode };
+export type RoomSettings = { name: string; target: number; mode: Mode; map: MapId };
 
 // Positions come from the browsers and are a moment old, so allow some slack when checking a
 // grab, a stomp or a shove.
@@ -76,6 +77,7 @@ export class Room {
   readonly name: string;
   readonly target: number;
   readonly mode: Mode;
+  readonly map: MapId;
 
   constructor(
     readonly id: string,
@@ -85,7 +87,7 @@ export class Room {
     // Called when anything the lobby shows changes.
     private readonly onSummaryChange: () => void = () => {},
   ) {
-    ({ name: this.name, target: this.target, mode: this.mode } = settings);
+    ({ name: this.name, target: this.target, mode: this.mode, map: this.map } = settings);
     this.flag = level.flagSpots[0] ?? { x: 0, y: 0 };
   }
 
@@ -95,6 +97,7 @@ export class Room {
       name: this.name,
       target: this.target,
       mode: this.mode,
+      map: this.map,
       phase: this.phase,
       players: this.players.size,
     };
@@ -106,6 +109,7 @@ export class Room {
       name: this.name,
       target: this.target,
       mode: this.mode,
+      map: this.map,
       phase: this.phase,
       host: this.host,
       players: [...this.players.values()].map(({ id, name, slot, score }) => ({

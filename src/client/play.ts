@@ -1,23 +1,27 @@
-// Practice on your own: run around the castle and score at the flag. Add ?tune to the address
-// to try out movement numbers.
+// Practice on your own: run around a map and score at the flag. Add ?map=mountain (or another
+// map) to the address to pick the map, and ?tune to try out movement numbers.
 
 import { parseLevel, type TiledMap } from "../shared/level.ts";
 import { STEP, TUNING } from "../shared/physics.ts";
-import { atFlag } from "../shared/rules.ts";
+import { atFlag, DEFAULT_MAP, isMapId, levelUrl } from "../shared/rules.ts";
 import { Game } from "./game.ts";
 import { Keyboard } from "./input.ts";
 import { loadSprites } from "./sprites.ts";
 import { showTuningPanel } from "./tuning.ts";
 import { View } from "./view.ts";
 
-const level = parseLevel((await (await fetch("/assets/levels/castle.tmj")).json()) as TiledMap);
+const params = new URLSearchParams(location.search);
+const map = params.get("map");
+const level = parseLevel(
+  (await (await fetch(levelUrl(isMapId(map) ? map : DEFAULT_MAP))).json()) as TiledMap,
+);
 const sprites = await loadSprites();
 const view = await View.create(document.getElementById("game") as HTMLCanvasElement, level);
 const game = new Game(level, view, sprites, new Keyboard());
 const scoreText = document.getElementById("score") as HTMLElement;
 const message = document.getElementById("message") as HTMLElement;
 
-if (new URLSearchParams(location.search).has("tune")) {
+if (params.has("tune")) {
   showTuningPanel(() => {
     game.me.speed = TUNING.speed;
   });
