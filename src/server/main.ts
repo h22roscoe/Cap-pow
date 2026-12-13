@@ -3,17 +3,31 @@ import play from "../client/play.html";
 import roomPage from "../client/room.html";
 import { parseLevel, type TiledMap } from "../shared/level.ts";
 import { type ClientMessage, cleanName, type ServerMessage } from "../shared/protocol.ts";
-import { DEFAULT_TARGET, TARGETS } from "../shared/rules.ts";
+import {
+  DEFAULT_MAP,
+  DEFAULT_MODE,
+  DEFAULT_TARGET,
+  isMapId,
+  isMode,
+  levelUrl,
+  MAPS,
+  type MapId,
+  TARGETS,
+} from "../shared/rules.ts";
 import { Rooms } from "./rooms.ts";
 import { resolveStatic } from "./static.ts";
 
 const port = Number(process.env.PORT ?? 8080);
 const TICK = 1 / 20; // seconds: the game clock, and how often positions go out
 
-const level = parseLevel(
-  (await Bun.file(new URL("../../assets/levels/castle.tmj", import.meta.url)).json()) as TiledMap,
-);
-const rooms = new Rooms(level);
+async function loadLevel(map: MapId) {
+  const file = Bun.file(new URL(`../..${levelUrl(map)}`, import.meta.url));
+  return [map, parseLevel((await file.json()) as TiledMap)] as const;
+}
+const levels = Object.fromEntries(
+  await Promise.all((Object.keys(MAPS) as MapId[]).map(loadLevel)),
+) as Record<MapId, ReturnType<typeof parseLevel>>;
+const rooms = new Rooms(levels);
 
 type Socket = { roomId: string; name: string; playerId: number | null };
 
@@ -31,10 +45,17 @@ const server = Bun.serve({
     "/api/rooms": {
       GET: () => json(rooms.list()),
       POST: async (req) => {
-        const body = (await req.json().catch(() => ({}))) as { name?: unknown; target?: unknown };
+        const body = (await req.json().catch(() => ({}))) as Record<string, unknown>;
         const target = TARGETS.find((t) => t === body.target) ?? DEFAULT_TARGET;
+        const mode = isMode(body.mode) ? body.mode : DEFAULT_MODE;
+        const map = isMapId(body.map) ? body.map : DEFAULT_MAP;
         const name = cleanName(typeof body.name === "string" ? body.name : "");
-        const room = rooms.create(name === "Guest" ? "Guest's room" : name, target);
+        const room = rooms.create({
+          name: name === "Guest" ? "Guest's room" : name,
+          target,
+          mode,
+          map,
+        });
         if (!room) return json({ error: "There are too many rooms open. Try again later." }, 503);
         return json({ id: room.id }, 201);
       },
@@ -126,9 +147,20 @@ function parseClientMessage(raw: string): ClientMessage | null {
         return { t: "start" };
       case "move":
         if (typeof msg.x !== "number" || typeof msg.y !== "number") return null;
-        return { t: "move", x: msg.x, y: msg.y, left: msg.left === true, dead: msg.dead === true };
+        return {
+          t: "move",
+          x: msg.x,
+          y: msg.y,
+          left: msg.left === true,
+          dead: msg.dead === true,
+          stunned: msg.stunned === true,
+        };
       case "grab":
         return typeof msg.id === "number" ? { t: "grab", id: msg.id } : null;
+      case "stomp":
+        return typeof msg.target === "number" ? { t: "stomp", target: msg.target } : null;
+      case "shove":
+        return { t: "shove" };
       default:
         return null;
     }

@@ -1,8 +1,16 @@
 import { beforeEach, describe, expect, test } from "bun:test";
-import { Room } from "../src/server/room.ts";
+import { Room, type RoomSettings } from "../src/server/room.ts";
 import { parseLevel, type TiledMap } from "../src/shared/level.ts";
+import { PLAYER_SIZE } from "../src/shared/physics.ts";
 import type { RoomState, ServerMessage } from "../src/shared/protocol.ts";
-import { FLAG_MOVE_EVERY, MAX_POWERUPS, POWERUP_DELAY } from "../src/shared/rules.ts";
+import {
+  FLAG_MOVE_EVERY,
+  HILL_WARNING,
+  MAX_POWERUPS,
+  POWERUP_DELAY,
+  SHOVE,
+  STOMP,
+} from "../src/shared/rules.ts";
 
 const castle = parseLevel((await Bun.file("assets/levels/castle.tmj").json()) as TiledMap);
 
@@ -18,6 +26,7 @@ function client() {
       return last.room;
     },
     effects: () => sent.filter((m) => m.t === "effect"),
+    hits: () => sent.filter((m) => m.t === "hit"),
   };
 }
 
@@ -47,11 +56,16 @@ function play(room: Room, host: { id: number }) {
 const flag = castle.flagSpots[0] ?? { x: 0, y: 0 };
 const away = castle.spawns[0] ?? { x: 0, y: 0 };
 const moveTo = (room: Room, who: { id: number }, at: { x: number; y: number }, dead = false) =>
-  room.receive(who.id, { t: "move", x: at.x, y: at.y, left: false, dead });
+  room.receive(who.id, { t: "move", x: at.x, y: at.y, left: false, dead, stunned: false });
 
 let room: Room;
 beforeEach(() => {
-  room = new Room("abc", "Test room", 30, castle, cycle(0.5));
+  room = new Room(
+    "abc",
+    { name: "Test room", target: 30, mode: "classic", map: "castle" },
+    castle,
+    cycle(0.5),
+  );
 });
 
 describe("joining", () => {
@@ -148,6 +162,119 @@ describe("scoring", () => {
   });
 });
 
+describe("carrying the flag", () => {
+  const carry = (settings: Partial<RoomSettings> = {}) =>
+    new Room(
+      "c",
+      { name: "Carry", target: 30, mode: "carry", map: "castle", ...settings },
+      castle,
+      cycle(0.5),
+    );
+  const near = (p: { x: number; y: number }) => ({ x: p.x + 15, y: p.y });
+
+  test("the first to reach the flag picks it up and scores while carrying it", () => {
+    const r = carry();
+    const a = joined(r, "Ann");
+    const b = joined(r, "Bob");
+    play(r, a);
+    moveTo(r, a, flag);
+    moveTo(r, b, flag);
+    r.tick(0.05);
+    expect(a.room.carrier).toBe(a.id);
+    // Carrying it away from where it was still scores; Bob, left at the spot, doesn't.
+    moveTo(r, a, away);
+    tick(r, 3);
+    expect(a.room.players.map((p) => p.score)).toEqual([3, 0]);
+  });
+
+  test("hitting the carrier takes the flag", () => {
+    const r = carry();
+    const a = joined(r, "Ann");
+    const b = joined(r, "Bob");
+    play(r, a);
+    moveTo(r, a, flag);
+    r.tick(0.05);
+    r.receive(b.id, { t: "move", ...near(flag), left: true, dead: false, stunned: false });
+    r.receive(b.id, { t: "shove" });
+    expect(a.room.carrier).toBe(b.id);
+  });
+
+  test("dying or leaving drops the flag at a new spot", () => {
+    const r = carry();
+    const a = joined(r, "Ann");
+    const b = joined(r, "Bob");
+    play(r, a);
+    moveTo(r, a, flag);
+    r.tick(0.05);
+    moveTo(r, a, away, true);
+    r.tick(0.05);
+    expect(a.room.carrier).toBeNull();
+    expect(a.room.flag).not.toEqual(flag);
+
+    moveTo(r, b, a.room.flag);
+    r.tick(0.05);
+    expect(a.room.carrier).toBe(b.id);
+    r.leave(b.id);
+    expect(a.room.carrier).toBeNull();
+  });
+
+  test("the flag only moves on its own when nobody has it", () => {
+    const r = carry();
+    const a = joined(r, "Ann");
+    play(r, a);
+    moveTo(r, a, flag);
+    tick(r, FLAG_MOVE_EVERY + 1);
+    expect(a.room).toMatchObject({ carrier: a.id, flag });
+  });
+});
+
+describe("king of the hill", () => {
+  const hill = () =>
+    new Room("h", { name: "Hill", target: 30, mode: "hill", map: "castle" }, castle, cycle(0.5));
+
+  test("players at the flag share the points", () => {
+    const r = hill();
+    const a = joined(r, "Ann");
+    const b = joined(r, "Bob");
+    const c = joined(r, "Cat");
+    play(r, a);
+    moveTo(r, a, flag);
+    moveTo(r, b, { x: flag.x + 20, y: flag.y });
+    moveTo(r, c, away);
+    tick(r, 4);
+    expect(a.room.players.map((p) => p.score)).toEqual([2, 2, 0]);
+  });
+
+  test("the next spot shows a few seconds before the flag moves there", () => {
+    const r = hill();
+    const a = joined(r, "Ann");
+    play(r, a);
+    tick(r, FLAG_MOVE_EVERY - HILL_WARNING - 0.5);
+    expect(a.room.nextFlag).toBeNull();
+    tick(r, 1);
+    const next = a.room.nextFlag;
+    expect(next).not.toBeNull();
+    expect(next).not.toEqual(flag);
+    tick(r, HILL_WARNING);
+    expect(a.room.flag).toEqual(next as { x: number; y: number });
+    expect(a.room.nextFlag).toBeNull();
+  });
+
+  test("the next spot is far from whoever is winning", () => {
+    const r = hill();
+    const a = joined(r, "Ann");
+    play(r, a);
+    moveTo(r, a, flag);
+    tick(r, FLAG_MOVE_EVERY - HILL_WARNING + 0.5);
+    const next = a.room.nextFlag;
+    if (!next) throw new Error("no next flag");
+    const distance = (s: { x: number; y: number }) => Math.hypot(s.x - flag.x, s.y - flag.y);
+    const sorted = castle.flagSpots.map(distance).sort((x, y) => x - y);
+    const median = sorted[Math.floor(sorted.length / 2)] ?? 0;
+    expect(distance(next)).toBeGreaterThanOrEqual(median);
+  });
+});
+
 describe("the flag", () => {
   test("moves to a different spot every 15 seconds", () => {
     const a = joined(room, "Ann");
@@ -163,7 +290,12 @@ describe("the flag", () => {
 
 describe("power-ups", () => {
   function withPowerups(random: () => number) {
-    const r = new Room("p", "Power-ups", 100, castle, random);
+    const r = new Room(
+      "p",
+      { name: "Power-ups", target: 100, mode: "classic", map: "castle" },
+      castle,
+      random,
+    );
     const a = joined(r, "Ann");
     const b = joined(r, "Bob");
     const c = joined(r, "Cat");
@@ -243,5 +375,91 @@ test("positions are only sent once a player has reported one", () => {
   play(room, a);
   expect(room.positions()).toEqual([]);
   moveTo(room, b, { x: 100.4, y: 200.6 });
-  expect(room.positions()).toEqual([[b.id, 100, 201, false, false]]);
+  expect(room.positions()).toEqual([[b.id, 100, 201, false, false, false]]);
+});
+
+describe("stomps and shoves", () => {
+  const ground = { x: 300, y: 300 };
+  const onHead = { x: ground.x + 3, y: ground.y - PLAYER_SIZE.h };
+  const face = (who: { id: number }, at: { x: number; y: number }, left: boolean) =>
+    room.receive(who.id, { t: "move", ...at, left, dead: false, stunned: false });
+
+  test("landing on someone's head knocks them away from you, stunned", () => {
+    const a = joined(room, "Ann");
+    const b = joined(room, "Bob");
+    play(room, a);
+    moveTo(room, a, onHead);
+    moveTo(room, b, ground);
+    room.receive(a.id, { t: "stomp", target: b.id });
+    expect(b.hits()).toEqual([
+      { t: "hit", kind: "stomp", by: a.id, vx: -STOMP.vx, vy: STOMP.vy, stun: STOMP.stun },
+    ]);
+    expect(a.hits()).toEqual([]);
+  });
+
+  test("a stomp from too far away doesn't count", () => {
+    const a = joined(room, "Ann");
+    const b = joined(room, "Bob");
+    play(room, a);
+    moveTo(room, a, { x: ground.x + 60, y: onHead.y });
+    moveTo(room, b, ground);
+    room.receive(a.id, { t: "stomp", target: b.id });
+    moveTo(room, a, { x: ground.x, y: ground.y - 80 });
+    room.receive(a.id, { t: "stomp", target: b.id });
+    expect(b.hits()).toEqual([]);
+  });
+
+  test("a shove pushes whoever is just in front of you", () => {
+    const a = joined(room, "Ann");
+    const b = joined(room, "Bob");
+    const c = joined(room, "Cat");
+    play(room, a);
+    face(a, ground, false);
+    moveTo(room, b, { x: ground.x + 20, y: ground.y }); // in front
+    moveTo(room, c, { x: ground.x - 20, y: ground.y }); // behind
+    room.receive(a.id, { t: "shove" });
+    expect(b.hits()).toMatchObject([{ kind: "shove", vx: SHOVE.vx, stun: SHOVE.stun }]);
+    expect(c.hits()).toEqual([]);
+
+    face(a, ground, true);
+    tick(room, SHOVE.cooldown + 0.1);
+    room.receive(a.id, { t: "shove" });
+    expect(c.hits()).toMatchObject([{ kind: "shove", vx: -SHOVE.vx }]);
+  });
+
+  test("shoving has a cooldown, and stunned players can't shove", () => {
+    const a = joined(room, "Ann");
+    const b = joined(room, "Bob");
+    play(room, a);
+    face(a, ground, false);
+    moveTo(room, b, { x: ground.x + 20, y: ground.y });
+    room.receive(a.id, { t: "shove" });
+    expect(b.hits()).toHaveLength(1);
+
+    // Bob is reeling, so he can't shove back.
+    face(b, { x: ground.x + 20, y: ground.y }, true);
+    room.receive(b.id, { t: "shove" });
+    expect(a.hits()).toHaveLength(0);
+    // And Ann can't shove again straight away.
+    tick(room, SHOVE.stun + 0.05);
+    room.receive(a.id, { t: "shove" });
+    expect(b.hits()).toHaveLength(1);
+
+    tick(room, SHOVE.cooldown);
+    room.receive(a.id, { t: "shove" });
+    expect(b.hits()).toHaveLength(2);
+  });
+
+  test("nobody can be hit before the game starts or while dead", () => {
+    const a = joined(room, "Ann");
+    const b = joined(room, "Bob");
+    face(a, ground, false);
+    moveTo(room, b, { x: ground.x + 20, y: ground.y });
+    room.receive(a.id, { t: "shove" });
+    play(room, a);
+    face(a, ground, false);
+    moveTo(room, b, { x: ground.x + 20, y: ground.y }, true);
+    room.receive(a.id, { t: "shove" });
+    expect(b.hits()).toEqual([]);
+  });
 });

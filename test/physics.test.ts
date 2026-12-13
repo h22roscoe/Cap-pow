@@ -10,9 +10,11 @@ import {
   type Body,
   type Input,
   JUMP_SPEED,
+  knock,
   newBody,
   STEP,
   step,
+  TUNING,
   touches,
 } from "../src/shared/physics.ts";
 
@@ -99,15 +101,36 @@ describe("jumping", () => {
     return ground - top;
   }
 
-  test("a full jump goes about two tiles high", () => {
+  test("a full jump goes about three tiles high", () => {
     const full = peak(60);
     // v^2 / 2g, give or take a step.
-    expect(full).toBeGreaterThan(40);
+    expect(full).toBeGreaterThan(2.8 * SIZE);
     expect(full).toBeLessThan((JUMP_SPEED * JUMP_SPEED) / (2 * 980) + 5);
   });
 
   test("letting go early makes a smaller jump", () => {
     expect(peak(3)).toBeLessThan(peak(60) / 2);
+  });
+
+  test("a jump pressed just before landing still happens", () => {
+    const body = newBody(at(4, 3));
+    // Fall until a few steps from the floor, press jump, then land.
+    while (body.y + body.h / 2 < floorTop - 6) step(body, still, room);
+    step(body, { ...still, jump: true }, room);
+    let rose = false;
+    for (let i = 0; i < 20; i++) {
+      step(body, { ...still, jump: true }, room);
+      if (body.vy < 0) rose = true;
+    }
+    expect(rose).toBe(true);
+  });
+
+  test("holding jump doesn't keep jumping", () => {
+    const body = newBody(at(4, 4));
+    run(body, room, still, 60);
+    run(body, room, { ...still, jump: true }, 120);
+    expect(body.landed).toBeGreaterThan(0);
+    expect(body.vy).toBeGreaterThanOrEqual(0);
   });
 
   test("you can't jump in mid air", () => {
@@ -116,6 +139,83 @@ describe("jumping", () => {
     run(body, room, { ...still, jump: true }, 1);
     expect(body.vy).toBeGreaterThan(0);
   });
+});
+
+describe("walls", () => {
+  const shaft = draw(
+    "#######", //
+    "#.....#",
+    "#.....#",
+    "#.....#",
+    "#.....#",
+    "#.....#",
+    "#.....#",
+    "#.....#",
+    "#.....#",
+    "#.....#",
+    "#######",
+  );
+
+  test("pushing against a wall in the air slows your fall", () => {
+    const body = newBody(at(2, 1));
+    run(body, shaft, { ...still, left: true }, 30);
+    expect(body.vy).toBeLessThanOrEqual(TUNING.wallSlide);
+    const free = newBody(at(3, 1));
+    run(free, shaft, still, 30);
+    expect(free.vy).toBeGreaterThan(TUNING.wallSlide * 2);
+  });
+
+  test("jumping off a wall sends you up and away from it", () => {
+    const body = newBody(at(1, 1));
+    run(body, shaft, { ...still, left: true }, 20);
+    step(body, { ...still, left: true, jump: true }, shaft);
+    expect(body.vy).toBeLessThan(0);
+    expect(body.vx).toBeGreaterThan(0);
+    expect(body.facing).toBe("right");
+  });
+
+  test("you can climb out of a shaft by jumping between its walls", () => {
+    const narrow = draw(
+      "#....#", //
+      "#....#",
+      "##..##",
+      "##..##",
+      "##..##",
+      "##..##",
+      "##..##",
+      "######",
+    );
+    const body = newBody(at(2, 6));
+    run(body, narrow, still, 30);
+    step(body, { ...still, jump: true }, narrow);
+    let towards: "left" | "right" = "left";
+    for (let i = 0; i < 600 && body.y > 2 * SIZE; i++) {
+      const input = { left: towards === "left", right: towards === "right", jump: false };
+      if (body.wallTime > 0 && body.landed <= 0 && body.vy > 0) {
+        input.jump = true;
+        towards = towards === "left" ? "right" : "left";
+      }
+      step(body, input, narrow);
+    }
+    expect(body.y).toBeLessThan(2 * SIZE);
+  });
+});
+
+test("falling speed tops out", () => {
+  const tall = draw(...["#...#"].concat(Array(40).fill("#...#"), ["#####"]));
+  const body = newBody(at(2, 0));
+  run(body, tall, still, 120);
+  expect(body.vy).toBeLessThanOrEqual(TUNING.maxFall);
+});
+
+test("a knocked body can't steer until the stun wears off", () => {
+  const body = newBody(at(4, 4));
+  run(body, room, still, 60);
+  knock(body, 200, -150, 0.5);
+  run(body, room, { ...still, left: true }, 10);
+  expect(body.vx).toBeGreaterThan(0);
+  run(body, room, { ...still, left: true }, 40);
+  expect(body.vx).toBeLessThan(0);
 });
 
 describe("slopes", () => {

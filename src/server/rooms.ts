@@ -2,7 +2,8 @@
 
 import type { Level } from "../shared/level.ts";
 import type { RoomSummary } from "../shared/protocol.ts";
-import { Room } from "./room.ts";
+import type { MapId } from "../shared/rules.ts";
+import { Room, type RoomSettings } from "./room.ts";
 
 // Rooms close after being empty this long, in seconds.
 const CLOSE_EMPTY_AFTER = 30;
@@ -13,15 +14,16 @@ export class Rooms {
   private listeners = new Set<(rooms: RoomSummary[]) => void>();
 
   constructor(
-    private readonly level: Level,
+    private readonly levels: Record<MapId, Level>,
     private readonly random: () => number = Math.random,
   ) {}
 
-  create(name: string, target: number): Room | null {
+  create(settings: RoomSettings): Room | null {
     if (this.rooms.size >= MAX_ROOMS) return null;
     let id = newId();
     while (this.rooms.has(id)) id = newId();
-    const room = new Room(id, name, target, this.level, this.random, () => this.changed());
+    const level = this.levels[settings.map];
+    const room = new Room(id, settings, level, this.random, () => this.changed());
     this.rooms.set(id, room);
     this.changed();
     return room;
